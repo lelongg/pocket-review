@@ -1,4 +1,5 @@
 import type { PrRef } from '../api/types'
+import { useNav } from './useNav'
 
 export interface CodeTap {
   path: string
@@ -14,6 +15,6 @@ export interface NavContext {
   headSha: string
 }
 
-export function useCodeNavigation(_ctx: NavContext): { onCodeTap: (tap: CodeTap) => boolean; sheet: React.ReactNode } {
-  return { onCodeTap: () => false, sheet: null }
+export function useCodeNavigation(ctx: NavContext): { onCodeTap: (tap: CodeTap) => boolean; sheet: React.ReactNode } {
+  return useNav(ctx)
 }

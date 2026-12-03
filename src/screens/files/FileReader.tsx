@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PrRef, PullFile, PullRequest } from '../../api/types'
+import type { CodeTap } from '../../nav'
 import type { ViewedState } from './api'
-import { DiffView } from './DiffView'
+import { usePrefetchFileContent } from './content'
+import { DiffView, type LineFocus } from './DiffView'
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalIcon, ListIcon, NoWrapIcon, StatusIcon, WrapIcon } from './icons'
 import { githubFileAnchor, splitPath, type Thread } from './model'
 import { ReviewButton } from './ReviewButton'
-import type { Highlighter } from './useHighlighter'
 import { useSwipe } from './useSwipe'
 import { ViewedCheckbox } from './ViewedCheckbox'
 import './FileReader.css'
@@ -24,9 +25,11 @@ export function FileReader({
   wrap,
   onToggleWrap,
   threads,
-  hl,
   pendingCount,
   onOpenReview,
+  onCodeTap,
+  focus,
+  onFocusDone,
 }: {
   prRef: PrRef
   pr: PullRequest
@@ -41,9 +44,11 @@ export function FileReader({
   wrap: boolean
   onToggleWrap: () => void
   threads: Thread[] | undefined
-  hl: Highlighter | null
   pendingCount: number
   onOpenReview: () => void
+  onCodeTap?: (tap: CodeTap) => boolean
+  focus?: LineFocus | null
+  onFocusDone?: () => void
 }) {
   const file = files[index]
   const { dir, base } = splitPath(file.filename)
@@ -52,6 +57,7 @@ export function FileReader({
   const hasNext = index < files.length - 1
   const bodyRef = useRef<HTMLDivElement>(null)
   const [hint, setHint] = useState<'prev' | 'next' | null>(null)
+  usePrefetchFileContent(pr, files[index + 1])
 
   useSwipe(bodyRef, {
     onPrev: hasPrev ? () => onGo(index - 1) : undefined,
@@ -103,7 +109,16 @@ export function FileReader({
           </div>
         )}
         {file.patch ? (
-          <DiffView prRef={prRef} pr={pr} file={file} wrap={wrap} threads={threads} hl={hl} />
+          <DiffView
+            prRef={prRef}
+            pr={pr}
+            file={file}
+            wrap={wrap}
+            threads={threads}
+            onCodeTap={onCodeTap}
+            focus={focus}
+            onFocusDone={onFocusDone}
+          />
         ) : (
           <NoPatch pr={pr} file={file} />
         )}

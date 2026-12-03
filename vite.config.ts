@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   base: './',
+  worker: { format: 'es' },
   plugins: [
     react(),
     VitePWA({
@@ -27,7 +28,27 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: 'index.html',
+        globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
+        globIgnores: ['**/tree-sitter-*.wasm'],
         runtimeCaching: [
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/tree-sitter-[\w-]+\.wasm$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'nav-grammars',
+              expiration: { maxEntries: 20, maxAgeSeconds: 31536000 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            urlPattern: ({ url }) => url.hostname === 'cdn.jsdelivr.net' && url.pathname.startsWith('/npm/@arborium/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'arborium-grammars',
+              expiration: { maxEntries: 120, maxAgeSeconds: 31536000 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             urlPattern: ({ url }) => url.hostname === 'avatars.githubusercontent.com',
             handler: 'CacheFirst',

@@ -52,7 +52,7 @@ async function fail(res: Response): Promise<never> {
 
 export async function rest<T>(
   path: string,
-  init: { method?: string; body?: unknown; accept?: string } = {},
+  init: { method?: string; body?: unknown; accept?: string; text?: boolean } = {},
 ): Promise<T> {
   const res = await fetch(path.startsWith('http') ? path : API + path, {
     method: init.method ?? 'GET',
@@ -65,7 +65,7 @@ export async function rest<T>(
   if (!res.ok) await fail(res)
   if (res.status === 204) return undefined as T
   const type = res.headers.get('content-type') ?? ''
-  return (type.includes('json') ? res.json() : res.text()) as Promise<T>
+  return (type.includes('json') && !init.text ? res.json() : res.text()) as Promise<T>
 }
 
 export async function restAll<T>(path: string, max = 10): Promise<T[]> {

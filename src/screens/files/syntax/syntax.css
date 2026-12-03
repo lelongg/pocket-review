@@ -1,0 +1,273 @@
+.diff {
+  --sx-at: #0550ae;
+  --sx-co: #0550ae;
+  --sx-cb: #0550ae;
+  --sx-fb: #8250df;
+  --sx-f: #8250df;
+  --sx-fm: #8250df;
+  --sx-k: #cf222e;
+  --sx-kc: #cf222e;
+  --sx-ko: #cf222e;
+  --sx-kd: #cf222e;
+  --sx-ke: #cf222e;
+  --sx-kf: #cf222e;
+  --sx-ki: #cf222e;
+  --sx-kp: #cf222e;
+  --sx-kr: #cf222e;
+  --sx-kt: #cf222e;
+  --sx-ky: #cf222e;
+  --sx-o: #cf222e;
+  --sx-pr: #0550ae;
+  --sx-p: #1f2328;
+  --sx-pb: #1f2328;
+  --sx-pd: #1f2328;
+  --sx-ps: #0550ae;
+  --sx-s: #0a3069;
+  --sx-ss: #cf222e;
+  --sx-tg: #116329;
+  --sx-td: #116329;
+  --sx-te: #116329;
+  --sx-t: #953800;
+  --sx-tb: #953800;
+  --sx-tq: #953800;
+  --sx-v: #1f2328;
+  --sx-vb: #953800;
+  --sx-vp: #953800;
+  --sx-c: #6e7781;
+  --sx-cd: #6e7781;
+  --sx-m: #0550ae;
+  --sx-l: #8250df;
+  --sx-n: #0550ae;
+  --sx-tl: #1f2328;
+  --sx-tu: #0969da;
+  --sx-tr: #8250df;
+  --sx-se: #0550ae;
+  --sx-tt: #8250df;
+  --sx-sp: #1f2328;
+  --sx-in: #cf222e;
+  --sx-sc: #cf222e;
+  --sx-rp: #cf222e;
+  --sx-cn: #cf222e;
+  --sx-ex: #cf222e;
+  --sx-pp: #cf222e;
+  --sx-ch: #0a3069;
+  --sx-cs: #0a3069;
+  --sx-vm: #1f2328;
+  --sx-fd: #8250df;
+  --sx-tf: #953800;
+  --sx-fc: #8250df;
+  --sx-km: #cf222e;
+  --sx-dr: #cf222e;
+  --sx-rx: #0a3069;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .diff {
+    --sx-at: #79c0ff;
+    --sx-co: #79c0ff;
+    --sx-cb: #79c0ff;
+    --sx-fb: #d2a8ff;
+    --sx-f: #d2a8ff;
+    --sx-fm: #d2a8ff;
+    --sx-k: #ff7b72;
+    --sx-kc: #ff7b72;
+    --sx-ko: #ff7b72;
+    --sx-kd: #ff7b72;
+    --sx-ke: #ff7b72;
+    --sx-kf: #ff7b72;
+    --sx-ki: #ff7b72;
+    --sx-kp: #ff7b72;
+    --sx-kr: #ff7b72;
+    --sx-kt: #ff7b72;
+    --sx-ky: #ff7b72;
+    --sx-o: #ff7b72;
+    --sx-pr: #79c0ff;
+    --sx-p: #e6edf3;
+    --sx-pb: #e6edf3;
+    --sx-pd: #e6edf3;
+    --sx-ps: #79c0ff;
+    --sx-s: #a5d6ff;
+    --sx-ss: #ff7b72;
+    --sx-tg: #7ee787;
+    --sx-td: #7ee787;
+    --sx-te: #7ee787;
+    --sx-t: #ffa657;
+    --sx-tb: #ffa657;
+    --sx-tq: #ffa657;
+    --sx-v: #e6edf3;
+    --sx-vb: #ffa657;
+    --sx-vp: #ffa657;
+    --sx-c: #8b949e;
+    --sx-cd: #8b949e;
+    --sx-m: #79c0ff;
+    --sx-l: #d2a8ff;
+    --sx-n: #79c0ff;
+    --sx-tl: #e6edf3;
+    --sx-tu: #58a6ff;
+    --sx-tr: #d2a8ff;
+    --sx-se: #79c0ff;
+    --sx-tt: #d2a8ff;
+    --sx-sp: #e6edf3;
+    --sx-in: #ff7b72;
+    --sx-sc: #ff7b72;
+    --sx-rp: #ff7b72;
+    --sx-cn: #ff7b72;
+    --sx-ex: #ff7b72;
+    --sx-pp: #ff7b72;
+    --sx-ch: #a5d6ff;
+    --sx-cs: #a5d6ff;
+    --sx-vm: #e6edf3;
+    --sx-fd: #d2a8ff;
+    --sx-tf: #ffa657;
+    --sx-fc: #d2a8ff;
+    --sx-km: #ff7b72;
+    --sx-dr: #ff7b72;
+    --sx-rx: #a5d6ff;
+  }
+}
+
+:root[data-theme='dark'] .diff {
+  --sx-at: #79c0ff;
+  --sx-co: #79c0ff;
+  --sx-cb: #79c0ff;
+  --sx-fb: #d2a8ff;
+  --sx-f: #d2a8ff;
+  --sx-fm: #d2a8ff;
+  --sx-k: #ff7b72;
+  --sx-kc: #ff7b72;
+  --sx-ko: #ff7b72;
+  --sx-kd: #ff7b72;
+  --sx-ke: #ff7b72;
+  --sx-kf: #ff7b72;
+  --sx-ki: #ff7b72;
+  --sx-kp: #ff7b72;
+  --sx-kr: #ff7b72;
+  --sx-kt: #ff7b72;
+  --sx-ky: #ff7b72;
+  --sx-o: #ff7b72;
+  --sx-pr: #79c0ff;
+  --sx-p: #e6edf3;
+  --sx-pb: #e6edf3;
+  --sx-pd: #e6edf3;
+  --sx-ps: #79c0ff;
+  --sx-s: #a5d6ff;
+  --sx-ss: #ff7b72;
+  --sx-tg: #7ee787;
+  --sx-td: #7ee787;
+  --sx-te: #7ee787;
+  --sx-t: #ffa657;
+  --sx-tb: #ffa657;
+  --sx-tq: #ffa657;
+  --sx-v: #e6edf3;
+  --sx-vb: #ffa657;
+  --sx-vp: #ffa657;
+  --sx-c: #8b949e;
+  --sx-cd: #8b949e;
+  --sx-m: #79c0ff;
+  --sx-l: #d2a8ff;
+  --sx-n: #79c0ff;
+  --sx-tl: #e6edf3;
+  --sx-tu: #58a6ff;
+  --sx-tr: #d2a8ff;
+  --sx-se: #79c0ff;
+  --sx-tt: #d2a8ff;
+  --sx-sp: #e6edf3;
+  --sx-in: #ff7b72;
+  --sx-sc: #ff7b72;
+  --sx-rp: #ff7b72;
+  --sx-cn: #ff7b72;
+  --sx-ex: #ff7b72;
+  --sx-pp: #ff7b72;
+  --sx-ch: #a5d6ff;
+  --sx-cs: #a5d6ff;
+  --sx-vm: #e6edf3;
+  --sx-fd: #d2a8ff;
+  --sx-tf: #ffa657;
+  --sx-fc: #d2a8ff;
+  --sx-km: #ff7b72;
+  --sx-dr: #ff7b72;
+  --sx-rx: #a5d6ff;
+}
+.diff a-at { color: var(--sx-at); }
+.diff a-co { color: var(--sx-co); }
+.diff a-cb { color: var(--sx-cb); }
+.diff a-fb { color: var(--sx-fb); }
+.diff a-f { color: var(--sx-f); }
+.diff a-fm { color: var(--sx-fm); }
+.diff a-k { color: var(--sx-k); }
+.diff a-kc { color: var(--sx-kc); }
+.diff a-ko { color: var(--sx-ko); }
+.diff a-kd { color: var(--sx-kd); }
+.diff a-ke { color: var(--sx-ke); }
+.diff a-kf { color: var(--sx-kf); }
+.diff a-ki { color: var(--sx-ki); }
+.diff a-kp { color: var(--sx-kp); }
+.diff a-kr { color: var(--sx-kr); }
+.diff a-kt { color: var(--sx-kt); }
+.diff a-ky { color: var(--sx-ky); }
+.diff a-o { color: var(--sx-o); }
+.diff a-pr { color: var(--sx-pr); }
+.diff a-p { color: var(--sx-p); }
+.diff a-pb { color: var(--sx-pb); }
+.diff a-pd { color: var(--sx-pd); }
+.diff a-ps { color: var(--sx-ps); }
+.diff a-s { color: var(--sx-s); }
+.diff a-ss { color: var(--sx-ss); }
+.diff a-tg { color: var(--sx-tg); }
+.diff a-td { color: var(--sx-td); }
+.diff a-te { color: var(--sx-te); }
+.diff a-t { color: var(--sx-t); }
+.diff a-tb { color: var(--sx-tb); }
+.diff a-tq { color: var(--sx-tq); }
+.diff a-v { color: var(--sx-v); }
+.diff a-vb { color: var(--sx-vb); }
+.diff a-vp { color: var(--sx-vp); }
+.diff a-c { color: var(--sx-c); }
+.diff a-cd { color: var(--sx-cd); }
+.diff a-m { color: var(--sx-m); }
+.diff a-l { color: var(--sx-l); }
+.diff a-n { color: var(--sx-n); }
+.diff a-tl { color: var(--sx-tl); }
+.diff a-tu { color: var(--sx-tu); }
+.diff a-tr { color: var(--sx-tr); }
+.diff a-se { color: var(--sx-se); }
+.diff a-tt { color: var(--sx-tt); }
+.diff a-sp { color: var(--sx-sp); }
+.diff a-in { color: var(--sx-in); }
+.diff a-sc { color: var(--sx-sc); }
+.diff a-rp { color: var(--sx-rp); }
+.diff a-cn { color: var(--sx-cn); }
+.diff a-ex { color: var(--sx-ex); }
+.diff a-pp { color: var(--sx-pp); }
+.diff a-ch { color: var(--sx-ch); }
+.diff a-cs { color: var(--sx-cs); }
+.diff a-vm { color: var(--sx-vm); }
+.diff a-fd { color: var(--sx-fd); }
+.diff a-tf { color: var(--sx-tf); }
+.diff a-fc { color: var(--sx-fc); }
+.diff a-km { color: var(--sx-km); }
+.diff a-dr { color: var(--sx-dr); }
+.diff a-rx { color: var(--sx-rx); }
+.diff a-em { font-style: italic; }
+.diff a-st { font-weight: bold; }
+.diff a-tt { font-weight: bold; }
+.diff a-tu { text-decoration-line: underline; }
+.diff a-tx { text-decoration-line: line-through; }
+
+.diff .hljs-keyword,
+.diff .hljs-built_in { color: var(--sx-k); }
+.diff .hljs-string { color: var(--sx-s); }
+.diff .hljs-number,
+.diff .hljs-literal,
+.diff .hljs-variable,
+.diff .hljs-template-variable { color: var(--sx-co); }
+.diff .hljs-comment { color: var(--sx-c); }
+.diff .hljs-meta,
+.diff .hljs-title { color: var(--sx-f); }
+.diff .hljs-subst,
+.diff .hljs-params { color: inherit; }
+.diff .hljs-operator { color: var(--sx-o); }
+
+::highlight(code-tap) {
+  background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}

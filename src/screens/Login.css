@@ -37,3 +37,29 @@
   padding: 4px 16px;
   font-size: 14px;
 }
+
+.login-oauth {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 32px 0 8px;
+}
+
+.login-github {
+  min-height: 52px;
+  font-size: 17px;
+  background: #1f2328;
+  color: #fff;
+}
+
+:root[data-theme='dark'] .login-github {
+  background: #f0f6fc;
+  color: #1f2328;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .login-github {
+    background: #f0f6fc;
+    color: #1f2328;
+  }
+}

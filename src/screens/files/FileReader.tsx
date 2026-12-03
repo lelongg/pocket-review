@@ -1,0 +1,181 @@
+import { useEffect, useRef, useState } from 'react'
+import type { PrRef, PullFile, PullRequest } from '../../api/types'
+import type { ViewedState } from './api'
+import { DiffView } from './DiffView'
+import { ArrowRight, ChevronLeft, ChevronRight, ExternalIcon, ListIcon, NoWrapIcon, StatusIcon, WrapIcon } from './icons'
+import { githubFileAnchor, splitPath, type Thread } from './model'
+import { ReviewButton } from './ReviewButton'
+import type { Highlighter } from './useHighlighter'
+import { useSwipe } from './useSwipe'
+import { ViewedCheckbox } from './ViewedCheckbox'
+import './FileReader.css'
+
+export function FileReader({
+  prRef,
+  pr,
+  files,
+  index,
+  direction,
+  viewed,
+  onSetViewed,
+  onGo,
+  onViewedNext,
+  onList,
+  wrap,
+  onToggleWrap,
+  threads,
+  hl,
+  pendingCount,
+  onOpenReview,
+}: {
+  prRef: PrRef
+  pr: PullRequest
+  files: PullFile[]
+  index: number
+  direction: 'prev' | 'next' | null
+  viewed: ViewedState | undefined
+  onSetViewed: (path: string, viewed: boolean) => void
+  onGo: (index: number) => void
+  onViewedNext: () => void
+  onList: () => void
+  wrap: boolean
+  onToggleWrap: () => void
+  threads: Thread[] | undefined
+  hl: Highlighter | null
+  pendingCount: number
+  onOpenReview: () => void
+}) {
+  const file = files[index]
+  const { dir, base } = splitPath(file.filename)
+  const isViewed = viewed === 'VIEWED'
+  const hasPrev = index > 0
+  const hasNext = index < files.length - 1
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const [hint, setHint] = useState<'prev' | 'next' | null>(null)
+
+  useSwipe(bodyRef, {
+    onPrev: hasPrev ? () => onGo(index - 1) : undefined,
+    onNext: hasNext ? () => onGo(index + 1) : undefined,
+    onHint: setHint,
+  })
+
+  const hintFile = hint === 'prev' ? files[index - 1] : hint === 'next' ? files[index + 1] : null
+
+  return (
+    <div className="reader">
+      <div className="reader-head">
+        <button className="icon-btn" aria-label="All files" onClick={onList}>
+          <ListIcon size={22} />
+        </button>
+        <div className="reader-name">
+          <div className="reader-base">
+            <StatusIcon status={file.status} size={16} />
+            <span>{base}</span>
+          </div>
+          <div className="reader-meta">
+            <span className="reader-pos">
+              {index + 1}/{files.length}
+            </span>
+            {dir && <span className="reader-dir">{dir}</span>}
+            {file.additions > 0 && <span className="num-add">+{file.additions}</span>}
+            {file.deletions > 0 && <span className="num-del">−{file.deletions}</span>}
+          </div>
+        </div>
+        {file.patch && (
+        <button
+          className={`icon-btn wrap-toggle${wrap ? ' on' : ''}`}
+          aria-label="Soft wrap long lines"
+          aria-pressed={wrap}
+          title={wrap ? 'Soft wrap: on' : 'Soft wrap: off'}
+          onClick={onToggleWrap}
+        >
+          {wrap ? <WrapIcon size={20} /> : <NoWrapIcon size={20} />}
+        </button>
+        )}
+        <ViewedCheckbox state={viewed} onChange={(v) => onSetViewed(file.filename, v)} />
+      </div>
+
+      <div ref={bodyRef} className="reader-swipe">
+      <div key={file.filename} className={`reader-body${direction ? ` enter-${direction}` : ''}`}>
+        {file.previous_filename && file.previous_filename !== file.filename && (
+          <div className="reader-renamed">
+            Renamed from <span className="mono">{file.previous_filename}</span>
+          </div>
+        )}
+        {file.patch ? (
+          <DiffView prRef={prRef} pr={pr} file={file} wrap={wrap} threads={threads} hl={hl} />
+        ) : (
+          <NoPatch pr={pr} file={file} />
+        )}
+        <div className="reader-end">
+          {hasNext ? (
+            <button className="reader-end-next" onClick={() => onGo(index + 1)}>
+              <span className="muted">Next file</span>
+              <span className="reader-end-name">{splitPath(files[index + 1].filename).base}</span>
+              <ArrowRight size={18} />
+            </button>
+          ) : (
+            <span className="muted">End of changes</span>
+          )}
+        </div>
+      </div>
+      </div>
+
+      {hintFile && (
+        <div className={`swipe-hint swipe-${hint}`} aria-hidden="true">
+          {hint === 'prev' && <ChevronLeft size={16} />}
+          <span>{splitPath(hintFile.filename).base}</span>
+          {hint === 'next' && <ChevronRight size={16} />}
+        </div>
+      )}
+
+      <div className="files-bottombar">
+        <button className="btn nav-btn" aria-label="Previous file" disabled={!hasPrev} onClick={() => onGo(index - 1)}>
+          <ChevronLeft size={22} />
+        </button>
+        <button className="btn nav-btn" aria-label="Next file" disabled={!hasNext} onClick={() => onGo(index + 1)}>
+          <ChevronRight size={22} />
+        </button>
+        <button className={`btn grow ${isViewed ? '' : 'btn-success'}`} onClick={onViewedNext}>
+          {isViewed ? (hasNext ? 'Next file' : 'All files') : hasNext ? 'Viewed & next' : 'Mark viewed'}
+        </button>
+        <ReviewButton count={pendingCount} onClick={onOpenReview} compact />
+      </div>
+    </div>
+  )
+}
+
+function NoPatch({ pr, file }: { pr: PullRequest; file: PullFile }) {
+  const [href, setHref] = useState(`${pr.html_url}/files`)
+  useEffect(() => {
+    let alive = true
+    githubFileAnchor(pr.html_url, file.filename).then((u) => alive && setHref(u))
+    return () => {
+      alive = false
+    }
+  }, [pr.html_url, file.filename])
+
+  const renamedOnly = file.status === 'renamed' && file.changes === 0
+  return (
+    <div className="nopatch">
+      <div className="nopatch-title">
+        {renamedOnly
+          ? 'File renamed without changes'
+          : file.changes === 0
+            ? 'Binary file not shown'
+            : 'Diff too large to display here'}
+      </div>
+      {!renamedOnly && (
+        <p className="muted">
+          {file.changes === 0
+            ? 'This looks like a binary file, so there are no lines to review.'
+            : `GitHub didn't include a patch for this file (${file.additions + file.deletions} changed lines).`}
+        </p>
+      )}
+      <a className="btn" href={href} target="_blank" rel="noopener noreferrer">
+        <ExternalIcon size={18} />
+        View on GitHub
+      </a>
+    </div>
+  )
+}

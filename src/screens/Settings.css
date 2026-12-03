@@ -1,0 +1,155 @@
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px 16px calc(24px + var(--safe-bottom));
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.settings-account {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+}
+
+.settings-account-text {
+  min-width: 0;
+}
+
+.settings-name {
+  font-weight: 650;
+  font-size: 17px;
+}
+
+.settings-heading {
+  margin: 0 0 8px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted);
+}
+
+.settings-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -12px 0 -4px;
+}
+
+.settings-heading-row .settings-heading {
+  margin-bottom: 0;
+}
+
+.settings-theme {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.settings-theme-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 76px;
+  border: 1px solid var(--border-muted);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--fg-muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-theme-opt.is-active {
+  border: 2px solid var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-raised));
+}
+
+.settings-rate {
+  display: flex;
+  flex-direction: column;
+}
+
+.rate-row {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+}
+
+.rate-row + .rate-row {
+  border-top: 1px solid var(--border-muted);
+}
+
+.rate-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 15px;
+}
+
+.rate-label {
+  font-weight: 600;
+}
+
+.rate-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.rate-value .muted {
+  font-weight: 400;
+}
+
+.rate-bar {
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: var(--bg-inset);
+  overflow: hidden;
+}
+
+.rate-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--success);
+}
+
+.rate-bar.is-mid > span {
+  background: var(--warning);
+}
+
+.rate-bar.is-low > span {
+  background: var(--danger);
+}
+
+.rate-reset {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.settings-signout {
+  min-height: 48px;
+}
+
+.settings-foot {
+  margin: -12px 0 0;
+  text-align: center;
+  font-size: 13px;
+}
+
+.settings-spin {
+  animation: settings-spin 0.8s linear infinite;
+}
+
+@keyframes settings-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

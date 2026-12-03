@@ -1,0 +1,180 @@
+.files-tab {
+  --files-top: var(--pull-header-h, 96px);
+  position: relative;
+  min-height: 60dvh;
+  overflow-x: clip;
+  padding-bottom: calc(76px + var(--safe-bottom));
+}
+
+.files-empty {
+  padding: 48px 16px;
+  text-align: center;
+}
+
+.files-retry {
+  margin-top: 12px;
+}
+
+.files-bottombar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px calc(10px + var(--safe-bottom));
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: saturate(180%) blur(16px);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  border-top: 1px solid var(--border-muted);
+}
+
+.files-bottombar .btn {
+  min-height: 46px;
+  padding: 0 12px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.files-bottombar .grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.files-bottombar .nav-btn {
+  width: 46px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.files-tab:has(textarea:focus) .files-bottombar {
+  display: none;
+}
+
+.review-btn {
+  flex-shrink: 0;
+  position: relative;
+  padding: 0 14px;
+}
+
+.review-btn.compact {
+  gap: 6px;
+}
+
+.review-btn.compact svg {
+  display: none;
+}
+
+.review-count {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--accent-fg);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+
+.num-add {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.num-del {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.status-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.st-added {
+  color: var(--success);
+}
+
+.st-removed {
+  color: var(--danger);
+}
+
+.st-renamed {
+  color: var(--done);
+}
+
+.st-modified {
+  color: var(--warning);
+}
+
+.viewed-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--fg-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.viewed-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 2px solid var(--border);
+  background: var(--bg);
+  color: #fff;
+  transition: background 0.12s, border-color 0.12s, transform 0.12s;
+}
+
+.viewed-box:active .viewed-mark {
+  transform: scale(0.9);
+}
+
+.viewed-box.checked .viewed-mark {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.viewed-box.changed .viewed-mark {
+  border-color: var(--warning);
+  border-style: dashed;
+}
+
+.files-notice {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(80px + var(--safe-bottom));
+  z-index: 40;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 14px;
+  box-shadow: var(--shadow);
+  animation: notice-in 0.2s ease-out;
+}
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

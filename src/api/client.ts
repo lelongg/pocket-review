@@ -42,7 +42,7 @@ async function fail(res: Response): Promise<never> {
     const body = await res.json()
     message = body.message ?? message
     if (Array.isArray(body.errors) && body.errors.length) {
-      message += ': ' + body.errors.map((e: { message?: string; code?: string }) => e.message ?? e.code).join(', ')
+      message += ': ' + body.errors.map((e: string | { message?: string; code?: string }) => (typeof e === 'string' ? e : e.message ?? e.code)).join(', ')
     }
   } catch {
     message = message || `HTTP ${res.status}`

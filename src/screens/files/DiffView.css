@@ -1,0 +1,350 @@
+.diff {
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-title: #8250df;
+  --hl-type: #953800;
+  --hl-comment: #59636e;
+  --hl-tag: #116329;
+  --hl-attr: #0550ae;
+  --hl-meta: #0550ae;
+  --hl-var: #953800;
+  --sel-bg: color-mix(in srgb, var(--accent) 16%, var(--bg));
+  --sel-num: color-mix(in srgb, var(--accent) 34%, var(--bg));
+  --code-size: 12.5px;
+  position: relative;
+  font-family: var(--mono);
+  font-size: var(--code-size);
+  line-height: 1.6;
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .diff {
+    --hl-keyword: #ff7b72;
+    --hl-string: #a5d6ff;
+    --hl-number: #79c0ff;
+    --hl-title: #d2a8ff;
+    --hl-type: #ffa657;
+    --hl-comment: #8b949e;
+    --hl-tag: #7ee787;
+    --hl-attr: #79c0ff;
+    --hl-meta: #79c0ff;
+    --hl-var: #ffa657;
+  }
+}
+
+:root[data-theme='dark'] .diff {
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-title: #d2a8ff;
+  --hl-type: #ffa657;
+  --hl-comment: #8b949e;
+  --hl-tag: #7ee787;
+  --hl-attr: #79c0ff;
+  --hl-meta: #79c0ff;
+  --hl-var: #ffa657;
+}
+
+.diff-nowrap .diff-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.diff-nowrap .diff-inner {
+  width: max-content;
+  min-width: 100%;
+}
+
+.dl {
+  display: flex;
+  align-items: stretch;
+  min-height: calc(var(--code-size) * 1.6);
+}
+
+.dl-num {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  font: inherit;
+  color: var(--fg-muted);
+  background: var(--bg-subtle);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dl-num > span {
+  width: calc(var(--num-w) + 10px);
+  padding: 0 5px;
+  text-align: right;
+  opacity: 0.85;
+}
+
+.dl-num > span:last-child {
+  padding-right: 6px;
+}
+
+.dl-sign {
+  flex-shrink: 0;
+  width: 1.4em;
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+  color: var(--fg-muted);
+}
+
+.dl-code {
+  flex: 1;
+  min-width: 0;
+  padding-right: 10px;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.diff-wrap .dl-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.dl-nonl {
+  flex-shrink: 0;
+  padding: 0 8px;
+  color: var(--danger);
+  opacity: 0.7;
+}
+
+.dl-add {
+  background: var(--add-bg);
+}
+
+.dl-add .dl-num {
+  background: linear-gradient(var(--add-num), var(--add-num)), var(--bg);
+  color: var(--fg);
+}
+
+.dl-add .dl-sign {
+  color: var(--success);
+}
+
+.dl-del {
+  background: var(--del-bg);
+}
+
+.dl-del .dl-num {
+  background: linear-gradient(var(--del-num), var(--del-num)), var(--bg);
+  color: var(--fg);
+}
+
+.dl-del .dl-sign {
+  color: var(--danger);
+}
+
+.dl.dl-sel {
+  background: var(--sel-bg);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.dl.dl-sel .dl-num {
+  background: var(--sel-num);
+  color: var(--fg);
+}
+
+.dl-hunkhdr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 4px 12px;
+  background: linear-gradient(var(--hunk-bg), var(--hunk-bg)), var(--bg);
+  color: var(--fg-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.diff-hunk + .diff-hunk .dl-hunkhdr {
+  border-top: 1px solid var(--border-muted);
+}
+
+.dl-hunkhdr-range {
+  flex-shrink: 0;
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+.dl-hunkhdr-sec {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dl-block {
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border-muted);
+  border-bottom: 1px solid var(--border-muted);
+  padding: 2px 0;
+}
+
+.diff-nowrap .dl-num,
+.diff-nowrap .dl-hunkhdr,
+.diff-nowrap .dl-block {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+.diff-nowrap .dl-hunkhdr,
+.diff-nowrap .dl-block {
+  width: var(--diff-w, 100vw);
+}
+
+.composer-card {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border-muted));
+}
+
+.composer-target {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+
+.diff-more {
+  display: flex;
+  justify-content: center;
+  padding: 16px;
+  font-family: var(--font);
+  border-top: 1px solid var(--border-muted);
+}
+
+.diff-outdated {
+  font-family: var(--font);
+  border-top: 1px solid var(--border-muted);
+  padding-bottom: 8px;
+}
+
+.diff-outdated-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--warning);
+  font-weight: 600;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chev {
+  display: inline-block;
+  font-size: 20px;
+  line-height: 1;
+  transition: transform 0.15s;
+}
+
+.chev.open {
+  transform: rotate(90deg);
+}
+
+.diff .hljs-keyword,
+.diff .hljs-selector-tag,
+.diff .hljs-doctag,
+.diff .hljs-template-tag,
+.diff .hljs-template-variable,
+.diff .hljs-type.hljs-keyword {
+  color: var(--hl-keyword);
+}
+
+.diff .hljs-string,
+.diff .hljs-regexp,
+.diff .hljs-meta .hljs-string,
+.diff .hljs-char.escape_ {
+  color: var(--hl-string);
+}
+
+.diff .hljs-number,
+.diff .hljs-literal,
+.diff .hljs-symbol,
+.diff .hljs-bullet,
+.diff .hljs-link,
+.diff .hljs-operator {
+  color: var(--hl-number);
+}
+
+.diff .hljs-title,
+.diff .hljs-title.function_,
+.diff .hljs-title.class_,
+.diff .hljs-section,
+.diff .hljs-selector-id,
+.diff .hljs-selector-class {
+  color: var(--hl-title);
+}
+
+.diff .hljs-type,
+.diff .hljs-built_in,
+.diff .hljs-title.class_.inherited__ {
+  color: var(--hl-type);
+}
+
+.diff .hljs-variable,
+.diff .hljs-variable.language_,
+.diff .hljs-subst {
+  color: var(--hl-var);
+}
+
+.diff .hljs-comment,
+.diff .hljs-quote {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+
+.diff .hljs-tag,
+.diff .hljs-name,
+.diff .hljs-selector-pseudo {
+  color: var(--hl-tag);
+}
+
+.diff .hljs-attr,
+.diff .hljs-attribute,
+.diff .hljs-property,
+.diff .hljs-selector-attr {
+  color: var(--hl-attr);
+}
+
+.diff .hljs-meta,
+.diff .hljs-meta .hljs-keyword {
+  color: var(--hl-meta);
+}
+
+.diff .hljs-params {
+  color: inherit;
+}
+
+.diff .hljs-emphasis {
+  font-style: italic;
+}
+
+.diff .hljs-strong {
+  font-weight: 700;
+}
+
+.diff .hljs-addition {
+  color: var(--success);
+}
+
+.diff .hljs-deletion {
+  color: var(--danger);
+}

@@ -1,0 +1,43 @@
+.more-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -8px;
+}
+
+.more-action {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.more-action:active:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.more-action:disabled {
+  opacity: 0.5;
+}
+
+.more-action svg {
+  color: var(--fg-muted);
+}
+
+.more-action.is-danger,
+.more-action.is-danger svg {
+  color: var(--danger);
+}
+
+.more-error {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: 14px;
+}

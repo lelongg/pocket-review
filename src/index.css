@@ -162,13 +162,13 @@ select:focus {
 }
 
 .btn-success {
-  background: var(--success);
+  background: var(--success-emphasis, var(--success));
   border-color: transparent;
   color: #fff;
 }
 
 .btn-danger {
-  background: var(--danger);
+  background: var(--danger-emphasis, var(--danger));
   border-color: transparent;
   color: #fff;
 }
@@ -288,4 +288,164 @@ select:focus {
 .markdown th {
   border: 1px solid var(--border);
   padding: 4px 8px;
+}
+
+.error-inline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.error-inline-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.error-inline-text span {
+  color: var(--fg);
+  opacity: 0.8;
+}
+
+.error-inline-retry {
+  flex-shrink: 0;
+  color: var(--fg);
+}
+
+.skeleton {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--bg-inset) 0%, var(--bg-subtle) 50%, var(--bg-inset) 100%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  color: var(--fg-muted);
+}
+
+.state-open {
+  background: var(--success-emphasis, var(--success));
+  color: #fff;
+}
+
+.state-draft {
+  background: var(--fg-muted);
+  color: var(--bg);
+}
+
+.state-merged {
+  background: var(--done-emphasis, var(--done));
+  color: #fff;
+}
+
+.state-closed {
+  background: var(--danger-emphasis, var(--danger));
+  color: #fff;
+}
+
+.fg-success {
+  color: var(--success);
+}
+
+.fg-danger {
+  color: var(--danger);
+}
+
+.fg-warning {
+  color: var(--warning);
+}
+
+.fg-done {
+  color: var(--done);
+}
+
+.fg-muted {
+  color: var(--fg-muted);
+}
+
+.label-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 8px 1px 6px;
+  border: 1px solid var(--border-muted);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--fg-muted);
+  background: var(--bg);
+}
+
+.label-chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.label-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pill-approved {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+}
+
+.pill-changes {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+}
+
+.pill-reviewed {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+:root {
+  --success-emphasis: #1f883d;
+  --done-emphasis: #8250df;
+  --danger-emphasis: #cf222e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --success-emphasis: #238636;
+    --done-emphasis: #8957e5;
+    --danger-emphasis: #da3633;
+  }
+}
+
+:root[data-theme='dark'] {
+  --success-emphasis: #238636;
+  --done-emphasis: #8957e5;
+  --danger-emphasis: #da3633;
 }

@@ -1,0 +1,59 @@
+.pull-screen {
+  min-height: 100dvh;
+}
+
+.pull-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+.pull-header .topbar {
+  position: relative;
+}
+
+.pull-tabs {
+  display: flex;
+  padding: 0 8px;
+}
+
+.pull-tab {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--fg-muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pull-tab.is-active {
+  color: var(--fg);
+}
+
+.pull-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+
+.pull-tab-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+

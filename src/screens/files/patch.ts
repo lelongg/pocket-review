@@ -17,7 +17,18 @@ export interface Hunk {
   section: string
   oldStart: number
   newStart: number
+  oldFirst: number
+  oldLast: number
+  newFirst: number
+  newLast: number
   lines: DiffLine[]
+}
+
+export interface Gap {
+  index: number
+  oldFrom: number
+  newFrom: number
+  size: number | null
 }
 
 export interface ParsedPatch {
@@ -26,7 +37,7 @@ export interface ParsedPatch {
   maxLineNo: number
 }
 
-const HUNK_RE = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/
 
 export function parsePatch(patch: string): ParsedPatch {
   const hunks: Hunk[] = []
@@ -40,8 +51,22 @@ export function parsePatch(patch: string): ParsedPatch {
     const m = HUNK_RE.exec(text)
     if (m) {
       oldNo = Number(m[1])
-      newNo = Number(m[2])
-      current = { header: text, section: m[3] ?? '', oldStart: oldNo, newStart: newNo, lines: [] }
+      newNo = Number(m[3])
+      const oldCount = m[2] === undefined ? 1 : Number(m[2])
+      const newCount = m[4] === undefined ? 1 : Number(m[4])
+      const oldFirst = oldCount === 0 ? oldNo + 1 : oldNo
+      const newFirst = newCount === 0 ? newNo + 1 : newNo
+      current = {
+        header: text,
+        section: m[5] ?? '',
+        oldStart: oldNo,
+        newStart: newNo,
+        oldFirst,
+        oldLast: oldFirst + oldCount - 1,
+        newFirst,
+        newLast: newFirst + newCount - 1,
+        lines: [],
+      }
       hunks.push(current)
       continue
     }
@@ -80,4 +105,17 @@ export function lineKeys(line: DiffLine): string[] {
 
 export function anchorKey(side: Side, line: number): string {
   return `${side}:${line}`
+}
+
+export function computeGaps(hunks: Hunk[], newTotal: number | null): Gap[] {
+  const gaps: Gap[] = []
+  for (let i = 0; i <= hunks.length; i++) {
+    const prev = hunks[i - 1]
+    const next = hunks[i]
+    const newFrom = prev ? prev.newLast + 1 : 1
+    const oldFrom = prev ? prev.oldLast + 1 : 1
+    const newTo = next ? next.newFirst - 1 : newTotal
+    gaps.push({ index: i, oldFrom, newFrom, size: newTo == null ? null : Math.max(0, newTo - newFrom + 1) })
+  }
+  return gaps
 }

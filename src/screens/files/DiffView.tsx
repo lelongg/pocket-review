@@ -1,19 +1,35 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { PrRef, PullFile, PullRequest } from '../../api/types'
-import { usePendingReview, type DraftComment } from '../../review/store'
+import type { CodeTap } from '../../nav'
+import { usePendingReview, type DraftComment, type Side } from '../../review/store'
 import { usePostComment } from './api'
 import { Composer } from './Composer'
+import { fileSources, useFileContent, type FileContent } from './content'
 import { DraftCard } from './DraftCard'
 import { insertSuggestion, rangeLabel } from './format'
-import { SuggestIcon } from './icons'
+import { ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, SuggestIcon } from './icons'
 import { threadsForFile, type Thread } from './model'
-import { lineKeys, lineNumber, lineSide, parsePatch, type DiffLine } from './patch'
+import { computeGaps, lineKeys, lineNumber, lineSide, parsePatch, type DiffLine, type Gap } from './patch'
+import { useHighlightedLines } from './syntax/client'
+import { syntaxFor } from './syntax/languages'
 import { ThreadCard } from './ThreadCard'
-import type { Highlighter } from './useHighlighter'
+import { useCodeTap } from './useCodeTap'
 import './DiffView.css'
+import './syntax/syntax.css'
 
 const CHUNK = 800
 const LONG_PRESS_MS = 450
+const EXPAND_STEP = 20
+
+export interface LineFocus {
+  line: number
+  side: Side
+}
+
+interface Expansion {
+  top: number
+  bottom: number
+}
 
 interface Selection {
   anchor: number
@@ -33,7 +49,12 @@ const DiffRow = memo(function DiffRow({
 }) {
   const sign = line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ' '
   return (
-    <div className={`dl dl-${line.kind}${selected ? ' dl-sel' : ''}`} data-i={line.index}>
+    <div
+      className={`dl dl-${line.kind}${selected ? ' dl-sel' : ''}`}
+      data-i={line.index}
+      data-o={line.oldNo ?? undefined}
+      data-n={line.newNo ?? undefined}
+    >
       <button
         type="button"
         className="dl-num"
@@ -58,6 +79,106 @@ const DiffRow = memo(function DiffRow({
   )
 })
 
+const ExpandedRow = memo(function ExpandedRow({
+  oldNo,
+  newNo,
+  text,
+  html,
+}: {
+  oldNo: number
+  newNo: number
+  text: string
+  html: string | undefined
+}) {
+  return (
+    <div className="dl dl-ctx dl-exp" data-o={oldNo} data-n={newNo}>
+      <span className="dl-num" aria-hidden="true">
+        <span>{oldNo}</span>
+        <span>{newNo}</span>
+      </span>
+      <span className="dl-sign" aria-hidden="true"> </span>
+      {html !== undefined ? (
+        <span className="dl-code" dangerouslySetInnerHTML={{ __html: html }} />
+      ) : (
+        <span className="dl-code">{text}</span>
+      )}
+    </div>
+  )
+})
+
+function ExpandButtons({
+  remaining,
+  up,
+  down,
+  onExpand,
+}: {
+  remaining: number
+  up: boolean
+  down: boolean
+  onExpand: (dir: 'up' | 'down' | 'all') => void
+}) {
+  if (remaining <= EXPAND_STEP) {
+    return (
+      <button type="button" className="dl-exp-btn" onClick={() => onExpand('all')} aria-label={`Show ${remaining} hidden ${remaining === 1 ? 'line' : 'lines'}`}>
+        <ExpandAllIcon size={18} />
+      </button>
+    )
+  }
+  return (
+    <>
+      {down && (
+        <button type="button" className="dl-exp-btn" onClick={() => onExpand('down')} aria-label={`Show ${EXPAND_STEP} more lines below`}>
+          <ExpandDownIcon size={18} />
+        </button>
+      )}
+      {up && (
+        <button type="button" className="dl-exp-btn" onClick={() => onExpand('up')} aria-label={`Show ${EXPAND_STEP} more lines above`}>
+          <ExpandUpIcon size={18} />
+        </button>
+      )}
+      <button type="button" className="dl-exp-btn dl-exp-all" onClick={() => onExpand('all')} aria-label={`Show all ${remaining} hidden lines`}>
+        All {remaining}
+      </button>
+    </>
+  )
+}
+
+function consistentLines(content: FileContent | undefined, lines: DiffLine[], side: 'old' | 'new'): string[] | null {
+  if (!content) return null
+  for (const l of lines) {
+    const n = side === 'old' ? (l.kind !== 'add' ? l.oldNo : null) : l.kind !== 'del' ? l.newNo : null
+    if (n == null) continue
+    const t = l.text.endsWith('\r') ? l.text.slice(0, -1) : l.text
+    if (content.lines[n - 1] !== t) return null
+  }
+  return content.lines
+}
+
+function planFocus(
+  focus: LineFocus,
+  parsed: ReturnType<typeof parsePatch>,
+  gaps: Gap[],
+  exp: Record<number, Expansion> | null,
+): { index?: number; gap?: { index: number; expansion: Expansion } } {
+  const inDiff = parsed.lines.find((l) => (focus.side === 'LEFT' ? l.oldNo : l.newNo) === focus.line && lineSide(l) === focus.side)
+    ?? parsed.lines.find((l) => (focus.side === 'LEFT' ? l.oldNo : l.newNo) === focus.line)
+  if (inDiff) return { index: inDiff.index }
+  if (!exp) return {}
+  const gap = gaps.find((g) => {
+    const from = focus.side === 'LEFT' ? g.oldFrom : g.newFrom
+    return g.size != null && focus.line >= from && focus.line < from + g.size
+  })
+  if (!gap?.size) return {}
+  const size = gap.size
+  const k = focus.line - (focus.side === 'LEFT' ? gap.oldFrom : gap.newFrom)
+  const fromTop = gap.index === parsed.hunks.length || (gap.index > 0 && k < size / 2)
+  const e = exp[gap.index] ?? { top: 0, bottom: 0 }
+  const expansion = fromTop
+    ? { ...e, top: Math.max(e.top, Math.min(size, k + 11)) }
+    : { ...e, bottom: Math.max(e.bottom, Math.min(size, size - k + 10)) }
+  return { index: parsed.hunks[gap.index]?.lines[0]?.index ?? parsed.lines.length, gap: { index: gap.index, expansion } }
+}
+
 function Block({ children }: { children: ReactNode }) {
   return <div className="dl-block">{children}</div>
 }
@@ -68,21 +189,44 @@ export function DiffView({
   file,
   wrap,
   threads,
-  hl,
+  onCodeTap,
+  focus,
+  onFocusDone,
 }: {
   prRef: PrRef
   pr: PullRequest
   file: PullFile
   wrap: boolean
   threads: Thread[] | undefined
-  hl: Highlighter | null
+  onCodeTap?: (tap: CodeTap) => boolean
+  focus?: LineFocus | null
+  onFocusDone?: () => void
 }) {
   const parsed = useMemo(() => parsePatch(file.patch ?? ''), [file.patch])
-  const language = hl ? hl.languageFor(file.filename) : null
-  const html = useMemo(
-    () => (hl && language ? hl.highlightHunks(parsed.hunks, language) : null),
-    [hl, language, parsed],
+  const sources = useMemo(() => fileSources(pr, file), [pr, file])
+  const hasDel = useMemo(() => parsed.lines.some((l) => l.kind === 'del'), [parsed])
+  const headQ = useFileContent(sources.head)
+  const baseQ = useFileContent(sources.base, hasDel)
+  const headLines = useMemo(() => consistentLines(headQ.data, parsed.lines, 'new'), [headQ.data, parsed])
+  const baseLines = useMemo(() => consistentLines(baseQ.data, parsed.lines, 'old'), [baseQ.data, parsed])
+  const lang = useMemo(() => syntaxFor(file.filename), [file.filename])
+  const headHl = useHighlightedLines(
+    headLines ? `${sources.head?.repo}@${pr.head.sha}:${file.filename}` : null,
+    lang,
+    headLines ? headQ.data?.text : undefined,
+    headLines?.length ?? 0,
   )
+  const baseHl = useHighlightedLines(
+    baseLines ? `${sources.base?.repo}@${pr.base.sha}:${sources.base?.path}` : null,
+    lang,
+    baseLines ? baseQ.data?.text : undefined,
+    baseLines?.length ?? 0,
+  )
+  const htmlFor = (line: DiffLine): string | undefined =>
+    line.kind === 'del' ? baseHl?.[(line.oldNo ?? 0) - 1] : headHl?.[(line.newNo ?? 0) - 1]
+  const newTotal = headLines ? headLines.length - (headLines[headLines.length - 1] === '' ? 1 : 0) : null
+  const gaps = useMemo(() => computeGaps(parsed.hunks, newTotal), [parsed, newTotal])
+  const [exp, setExp] = useState<Record<number, Expansion>>({})
   const validKeys = useMemo(() => new Set(parsed.lines.flatMap(lineKeys)), [parsed])
   const fileThreads = useMemo(() => threadsForFile(threads, validKeys), [threads, validKeys])
 
@@ -151,6 +295,52 @@ export function DiffView({
   }, [])
 
   useLongPress(rootRef, onTap)
+  useCodeTap(rootRef, file.filename, onCodeTap)
+
+  const expand = useCallback((gap: Gap, dir: 'up' | 'down' | 'all') => {
+    const size = gap.size ?? 0
+    setExp((cur) => {
+      const e = cur[gap.index] ?? { top: 0, bottom: 0 }
+      const next =
+        dir === 'all'
+          ? { top: size, bottom: 0 }
+          : dir === 'up'
+            ? { ...e, bottom: Math.min(size - e.top, e.bottom + EXPAND_STEP) }
+            : { ...e, top: Math.min(size - e.bottom, e.top + EXPAND_STEP) }
+      return { ...cur, [gap.index]: next }
+    })
+  }, [])
+
+  const focusSettled = !!headLines || !headQ.isPending
+  const [appliedFocus, setAppliedFocus] = useState<{ focus: LineFocus; settled: boolean } | null>(null)
+  if (focus && (appliedFocus?.focus !== focus || (!appliedFocus.settled && focusSettled))) {
+    setAppliedFocus({ focus, settled: focusSettled })
+    const plan = planFocus(focus, parsed, gaps, headLines ? exp : null)
+    if (plan.index != null && plan.index >= limit) setLimit(plan.index + CHUNK)
+    if (plan.gap) {
+      const { index, expansion } = plan.gap
+      setExp((cur) => ({ ...cur, [index]: expansion }))
+    }
+  }
+
+  useEffect(() => {
+    if (!focus) return
+    const root = rootRef.current
+    if (!root) return
+    const attr = focus.side === 'LEFT' ? 'o' : 'n'
+    const rows = root.querySelectorAll<HTMLElement>(`.dl[data-${attr}="${focus.line}"]`)
+    const row = Array.from(rows).find((r) => !r.classList.contains(focus.side === 'LEFT' ? 'dl-add' : 'dl-del'))
+    if (row) {
+      row.scrollIntoView({ block: 'center' })
+      row.classList.remove('dl-flash')
+      void row.offsetWidth
+      row.classList.add('dl-flash')
+      window.setTimeout(() => row.classList.remove('dl-flash'), 1700)
+      onFocusDone?.()
+    } else if (focusSettled) {
+      onFocusDone?.()
+    }
+  }, [focus, focusSettled, onFocusDone, exp, limit])
 
   const lo = sel ? Math.min(sel.anchor, sel.focus) : -1
   const hi = sel ? Math.max(sel.anchor, sel.focus) : -1
@@ -259,26 +449,77 @@ export function DiffView({
     return out
   }
 
+  const expandedRows = (gap: Gap, from: number, to: number) => {
+    const out: ReactNode[] = []
+    if (!headLines) return out
+    for (let k = from; k < to; k++) {
+      const n = gap.newFrom + k
+      out.push(<ExpandedRow key={`e${n}`} oldNo={gap.oldFrom + k} newNo={n} text={headLines[n - 1] ?? ''} html={headHl?.[n - 1]} />)
+    }
+    return out
+  }
+
+  const renderGap = (gap: Gap, hunk: (typeof parsed.hunks)[number] | null) => {
+    const ready = gap.size != null && !!headLines
+    const size = gap.size ?? 0
+    const e = exp[gap.index] ?? { top: 0, bottom: 0 }
+    const top = ready ? Math.min(e.top, size) : 0
+    const bottom = ready ? Math.min(e.bottom, size - top) : 0
+    const remaining = size - top - bottom
+    const first = gap.index === 0
+    const controls = ready && remaining > 0 && (
+      <span className="dl-exp-ctl no-swipe">
+        <ExpandButtons remaining={remaining} up={!!hunk} down={!first} onExpand={(dir) => expand(gap, dir)} />
+      </span>
+    )
+    if (!hunk) {
+      return (
+        <div className="diff-hunk diff-tail">
+          {expandedRows(gap, 0, top)}
+          {controls && (
+            <div className="dl-hunkhdr dl-hunkhdr-exp">
+              {controls}
+              <span className="dl-hunkhdr-sec">
+                {remaining} more {remaining === 1 ? 'line' : 'lines'}
+              </span>
+            </div>
+          )}
+        </div>
+      )
+    }
+    const showHeader = !(ready && size > 0 && remaining === 0)
+    return (
+      <>
+        {expandedRows(gap, 0, top)}
+        {showHeader && (
+          <div className={`dl-hunkhdr${controls ? ' dl-hunkhdr-exp' : ''}`}>
+            {controls}
+            <span className="dl-hunkhdr-range">{hunk.header.replace(/ @@.*$/, ' @@')}</span>
+            {hunk.section && <span className="dl-hunkhdr-sec">{hunk.section}</span>}
+          </div>
+        )}
+        {expandedRows(gap, size - bottom, size)}
+      </>
+    )
+  }
+
   const outdatedCount = fileThreads.outdated.length + orphanDrafts.length
   const truncated = parsed.lines.length > limit
 
   return (
-    <div ref={rootRef} className={`diff ${wrap ? 'diff-wrap' : 'diff-nowrap'}`} style={{ ['--num-w' as string]: `${String(parsed.maxLineNo).length}ch` }}>
+    <div ref={rootRef} className={`diff ${wrap ? 'diff-wrap' : 'diff-nowrap'}`} style={{ ['--num-w' as string]: `${String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length}ch` }}>
       <div className="diff-scroll">
         <div className="diff-inner">
           {parsed.hunks.map((h, hi2) => {
             if (h.lines.length && h.lines[0].index >= limit) return null
             return (
               <div key={hi2} className="diff-hunk">
-                <div className="dl-hunkhdr">
-                  <span className="dl-hunkhdr-range">{h.header.replace(/ @@.*$/, ' @@')}</span>
-                  {h.section && <span className="dl-hunkhdr-sec">{h.section}</span>}
-                </div>
+                {renderGap(gaps[hi2], h)}
                 {h.lines.map((line) => {
                   if (line.index >= limit) return null
                   return (
                     <Fragment key={line.index}>
-                      <DiffRow line={line} html={html?.get(line.index)} selected={line.index >= lo && line.index <= hi} onTap={onTap} />
+                      <DiffRow line={line} html={htmlFor(line)} selected={line.index >= lo && line.index <= hi} onTap={onTap} />
                       {renderAfter(line)}
                     </Fragment>
                   )
@@ -286,6 +527,7 @@ export function DiffView({
               </div>
             )
           })}
+          {!truncated && renderGap(gaps[parsed.hunks.length], null)}
         </div>
       </div>
       {truncated && (

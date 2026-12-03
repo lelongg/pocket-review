@@ -25,6 +25,9 @@ export const SuggestIcon = (p: P) => <Svg {...p}><path d="M4 7h10M4 12h7M4 17h5M
 export const TrashIcon = (p: P) => <Svg {...p}><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></Svg>
 export const EditIcon = (p: P) => <Svg {...p}><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></Svg>
 export const FileIcon = (p: P) => <Svg {...p}><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5zM14 3v5h5" /></Svg>
+export const ExpandUpIcon = (p: P) => <Svg {...p}><path d="M12 15V4M7 9l5-5 5 5M4 20h16" /></Svg>
+export const ExpandDownIcon = (p: P) => <Svg {...p}><path d="M12 9v11M7 15l5 5 5-5M4 4h16" /></Svg>
+export const ExpandAllIcon = (p: P) => <Svg {...p}><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4" /></Svg>
 export const ArrowRight = (p: P) => <Svg {...p}><path d="M5 12h14M13 6l6 6-6 6" /></Svg>
 
 const STATUS: Record<string, { label: string; cls: string; path: string }> = {

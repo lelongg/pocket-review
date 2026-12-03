@@ -2,14 +2,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { PrRef, PullRequest } from '../../api/types'
 import { Spinner } from '../../components/Spinner'
+import { useCodeNavigation } from '../../nav'
 import { usePendingReview } from '../../review/store'
 import { SubmitReviewSheet } from '../../review/SubmitReviewSheet'
 import { useFiles, useReviewComments, useSetViewed, useViewedStates } from './api'
 import { FileList } from './FileList'
 import { FileReader } from './FileReader'
 import { groupThreads, sortFiles } from './model'
+import { parseLineFocus } from './openAt'
 import { useWrapPref } from './prefs'
-import { useHighlighter } from './useHighlighter'
 import './FilesTab.css'
 
 function headerOffset(el: HTMLElement): number {
@@ -23,7 +24,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
   const viewedQ = useViewedStates(prRef)
   const { mutate: mutateViewed } = useSetViewed(prRef, pr)
   const review = usePendingReview(prRef)
-  const hl = useHighlighter()
+  const nav = useCodeNavigation({ prRef, baseSha: pr.base.sha, headSha: pr.head.sha })
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [wrap, toggleWrap] = useWrapPref()
@@ -48,6 +49,22 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
 
   const selected = params.get('file')
   const index = selected ? files.findIndex((f) => f.filename === selected) : -1
+  const lineParam = params.get('line')
+  const sideParam = params.get('side')
+  const focus = useMemo(() => parseLineFocus(lineParam, sideParam), [lineParam, sideParam])
+  const clearFocus = useCallback(
+    () =>
+      setParams(
+        (p) => {
+          const n = new URLSearchParams(p)
+          n.delete('line')
+          n.delete('side')
+          return n
+        },
+        { replace: true },
+      ),
+    [setParams],
+  )
 
   const scrollToTabTop = useCallback(() => {
     const el = rootRef.current
@@ -70,6 +87,8 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         (p) => {
           const n = new URLSearchParams(p)
           n.set('file', f.filename)
+          n.delete('line')
+          n.delete('side')
           return n
         },
         { replace: !fromList },
@@ -164,9 +183,11 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         wrap={wrap}
         onToggleWrap={toggleWrap}
         threads={threadsByPath.get(files[index].filename)}
-        hl={hl}
         pendingCount={review.comments.length}
         onOpenReview={() => setSheetOpen(true)}
+        onCodeTap={nav.onCodeTap}
+        focus={focus}
+        onFocusDone={clearFocus}
       />
     )
   else
@@ -193,6 +214,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         </div>
       )}
       <SubmitReviewSheet prRef={prRef} pr={pr} open={sheetOpen} onClose={() => setSheetOpen(false)} />
+      {nav.sheet}
     </div>
   )
 }

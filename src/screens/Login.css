@@ -1,0 +1,39 @@
+.login {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: calc(48px + var(--safe-top)) 20px calc(24px + var(--safe-bottom));
+  text-align: center;
+}
+
+.login h1 {
+  margin: 16px 0 4px;
+  font-size: 28px;
+}
+
+.login-logo {
+  border-radius: 18px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 32px 0 24px;
+  text-align: left;
+}
+
+.login-form label {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.login-error {
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.login-help {
+  text-align: left;
+  padding: 4px 16px;
+  font-size: 14px;
+}

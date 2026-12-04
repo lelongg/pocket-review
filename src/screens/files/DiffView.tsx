@@ -371,6 +371,7 @@ export function DiffView({
     setFolded(foldRequest.fold ? new Set(ranges.map((r) => r.start)) : new Set())
   }
   const foldAvailable = !!ranges?.length
+  const foldCol = foldAvailable || (!ranges && !!(grammar || lang) && (!!foldSrc || headQ.isPending || (!grammar && !!foldText && !foldHtml)))
   const anyFolded = folded.size > 0
   useEffect(() => {
     onFoldState?.({ path: file.filename, available: foldAvailable, folded: anyFolded })
@@ -574,8 +575,8 @@ export function DiffView({
   }
   const folding = new Folding(active)
   const markFor = (n: number | null): FoldMark | undefined => {
-    if (!ranges?.length) return undefined
-    if (n == null || !rangeAt.has(n)) return null
+    if (!foldCol) return undefined
+    if (!ranges?.length || n == null || !rangeAt.has(n)) return null
     return { at: n, folded: !!folding.headerAt(n) }
   }
 
@@ -753,7 +754,7 @@ export function DiffView({
   const truncated = parsed.lines.length > limit
 
   return (
-    <div ref={rootRef} className={`diff code-hl ${wrap ? 'diff-wrap' : 'diff-nowrap'}${flip ? ' diff-flip' : ''}${ranges?.length ? ' diff-folds' : ''}`} style={{ ['--num-w' as string]: `${String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length}ch` }}>
+    <div ref={rootRef} className={`diff code-hl ${wrap ? 'diff-wrap' : 'diff-nowrap'}${flip ? ' diff-flip' : ''}${foldCol ? ' diff-folds' : ''}`} style={{ ['--num-w' as string]: `${Math.max(3, String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length)}ch` }}>
       <div className="diff-scroll">
         <div className="diff-inner">
           {parsed.hunks.map((h, hi2) => {

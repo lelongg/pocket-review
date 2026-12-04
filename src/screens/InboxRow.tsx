@@ -22,12 +22,20 @@ function ReviewPill({ p }: { p: InboxPull }) {
   return null
 }
 
-export function InboxRow({ pull, depth = 0 }: { pull: InboxPull; depth?: number }) {
+export function InboxRow({
+  pull,
+  depth = 0,
+  fold,
+}: {
+  pull: InboxPull
+  depth?: number
+  fold?: { shut: boolean; count: number; onToggle: () => void }
+}) {
   const [owner, repo] = pull.repository.nameWithOwner.split('/')
   const st = stateIcon(pull)
   const ci = pull.commits.nodes[0]?.commit.statusCheckRollup
   const labels = pull.labels?.nodes ?? []
-  return (
+  const row = (
     <Link to={`/${owner}/${repo}/pull/${pull.number}`} className={`inbox-row${pull.isDraft ? ' is-draft' : ''}${depth ? ' is-stacked' : ''}`}
       style={depth ? ({ '--depth': depth } as CSSProperties) : undefined}
     >
@@ -59,6 +67,7 @@ export function InboxRow({ pull, depth = 0 }: { pull: InboxPull; depth?: number 
             <LabelChip key={l.name} name={l.name} color={l.color} />
           ))}
           <span className="inbox-meta-end">
+            {fold?.shut && <span className="inbox-pill pill-stack">+{fold.count} stacked</span>}
             {pull.isDraft && pull.state === 'OPEN' && <span className="inbox-pill pill-draft">Draft</span>}
             <ReviewPill p={pull} />
             <span className="inbox-time" title={new Date(pull.updatedAt).toLocaleString()}>{shortTime(pull.updatedAt)}</span>
@@ -66,6 +75,21 @@ export function InboxRow({ pull, depth = 0 }: { pull: InboxPull; depth?: number 
         </div>
       </div>
     </Link>
+  )
+  if (!fold) return row
+  return (
+    <div className="inbox-stack" style={{ '--depth': depth } as CSSProperties}>
+      {row}
+      <button
+        type="button"
+        className={`inbox-stack-toggle${fold.shut ? ' is-shut' : ''}`}
+        aria-expanded={!fold.shut}
+        aria-label={fold.shut ? `Expand ${fold.count} stacked pull requests` : `Collapse ${fold.count} stacked pull requests`}
+        onClick={fold.onToggle}
+      >
+        <Icon name={fold.shut ? 'chevronRight' : 'chevronDown'} size={15} strokeWidth={2.4} />
+      </button>
+    </div>
   )
 }
 

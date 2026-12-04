@@ -4,6 +4,8 @@ import type { GroupBy } from './filters'
 export interface PullNode {
   pull: InboxPull
   depth: number
+  kids: number
+  ancestors: string[]
 }
 
 export interface PullGroup {
@@ -47,14 +49,16 @@ export function stack(pulls: InboxPull[]): PullNode[] {
   for (const [child, up] of parent) children.set(up, [...(children.get(up) ?? []), child])
   const out: PullNode[] = []
   const seen = new Set<InboxPull>()
-  const walk = (p: InboxPull, depth: number) => {
-    if (seen.has(p)) return
+  const walk = (p: InboxPull, ancestors: string[]): number => {
+    if (seen.has(p)) return 0
     seen.add(p)
-    out.push({ pull: p, depth })
-    for (const c of children.get(p) ?? []) walk(c, depth + 1)
+    const node: PullNode = { pull: p, depth: ancestors.length, kids: 0, ancestors }
+    out.push(node)
+    for (const c of children.get(p) ?? []) node.kids += 1 + walk(c, [...ancestors, p.id])
+    return node.kids
   }
-  for (const p of pulls) if (!parent.has(p)) walk(p, 0)
-  for (const p of pulls) walk(p, 0)
+  for (const p of pulls) if (!parent.has(p)) walk(p, [])
+  for (const p of pulls) walk(p, [])
   return out
 }
 
@@ -127,4 +131,15 @@ function split(pulls: InboxPull[], levels: GroupBy[], level: number, prefix: str
 export function groupPulls(pulls: InboxPull[], levels: GroupBy[]): PullGroup[] {
   if (!levels.length) return [{ key: 'all', title: '', level: 0, count: pulls.length, groups: [], nodes: stack(pulls) }]
   return split(pulls, levels, 0, '', 0)
+}
+
+export function foldKeys(groups: PullGroup[]): string[] {
+  const out: string[] = []
+  const visit = (g: PullGroup) => {
+    if (g.title) out.push(g.key)
+    g.groups.forEach(visit)
+    for (const n of g.nodes) if (n.kids) out.push(`stack:${g.key}:${n.pull.id}`)
+  }
+  groups.forEach(visit)
+  return out
 }

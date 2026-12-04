@@ -4,13 +4,16 @@ export type DraftFilter = 'any' | 'ready' | 'draft'
 export type SortFilter = 'updated' | 'created' | 'comments' | 'reactions'
 export type StateFilter = 'open' | 'merged' | 'closed' | 'all'
 export type MeFilter = 'any' | 'review' | 'author' | 'assigned' | 'mentioned' | 'involved' | 'others'
-export type GroupBy = 'repo' | 'status' | 'checks' | 'review' | 'label' | 'author'
+export type VisibilityFilter = 'any' | 'public' | 'private'
+export type GroupBy = 'owner' | 'visibility' | 'repo' | 'status' | 'checks' | 'review' | 'label' | 'author'
 
 export interface InboxFilters {
   text: string
   state: StateFilter
   me: MeFilter
   repos: string[]
+  owners: string[]
+  visibility: VisibilityFilter
   author: string
   label: string
   draft: DraftFilter
@@ -26,6 +29,8 @@ export const DEFAULT_FILTERS: InboxFilters = {
   state: 'open',
   me: 'involved',
   repos: [],
+  owners: [],
+  visibility: 'any',
   author: '',
   label: '',
   draft: 'any',
@@ -59,7 +64,7 @@ const ME: Record<MeFilter, string> = {
 const STATE: Record<StateFilter, string> = { open: 'is:open', merged: 'is:merged', closed: 'is:closed is:unmerged', all: '' }
 
 export function tooBroad(f: InboxFilters): boolean {
-  return f.me === 'any' && !f.repos.length
+  return f.me === 'any' && !f.repos.length && !f.owners.length
 }
 
 export function viewQuery(f: InboxFilters): string {
@@ -70,6 +75,8 @@ function filterQuery(f: InboxFilters): string {
   const parts: string[] = []
   if (f.text.trim()) parts.push(f.text.trim())
   for (const r of f.repos) parts.push(`repo:${r}`)
+  for (const o of f.owners) parts.push(`user:${o}`)
+  if (f.visibility !== 'any') parts.push(`is:${f.visibility}`)
   if (f.author.trim()) parts.push(`author:${f.author.trim().replace(/^@/, '')}`)
   if (f.label.trim()) parts.push(`label:${quote(f.label.trim())}`)
   if (f.draft === 'ready') parts.push('draft:false')
@@ -84,6 +91,8 @@ export function activeCount(f: InboxFilters): number {
     (f.me !== 'any' ? 1 : 0) +
     (f.state !== 'all' ? 1 : 0) +
     f.repos.length +
+    f.owners.length +
+    (f.visibility !== 'any' ? 1 : 0) +
     (f.author.trim() ? 1 : 0) +
     (f.label.trim() ? 1 : 0) +
     (f.draft !== 'any' ? 1 : 0) +

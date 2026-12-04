@@ -6,3 +6,7 @@ export function useWrapPref(): [boolean, () => void] {
   const toggle = useCallback(() => setCodePrefs({ wrap: !wrap }), [wrap])
   return [wrap, toggle]
 }
+
+export function useFlipPref(): boolean {
+  return useCodePrefs().flip
+}

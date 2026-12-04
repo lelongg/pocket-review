@@ -72,7 +72,8 @@ function CodeSettings() {
   const isDefault =
     prefs.fontSize === DEFAULT_CODE_PREFS.fontSize &&
     prefs.wrap === DEFAULT_CODE_PREFS.wrap &&
-    prefs.tabSize === DEFAULT_CODE_PREFS.tabSize
+    prefs.tabSize === DEFAULT_CODE_PREFS.tabSize &&
+    prefs.flip === DEFAULT_CODE_PREFS.flip
   return (
     <section>
       <div className="settings-heading-row">
@@ -130,6 +131,19 @@ function CodeSettings() {
             className="settings-switch"
             checked={prefs.wrap}
             onChange={(e) => setCodePrefs({ wrap: e.target.checked })}
+          />
+        </label>
+        <label className="settings-row">
+          <span className="settings-row-label">
+            Hold to see old code
+            <span className="settings-row-hint muted">Show only the new version of changed lines. Hold the Old button at the bottom of a file to see what they replaced.</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            className="settings-switch"
+            checked={prefs.flip}
+            onChange={(e) => setCodePrefs({ flip: e.target.checked })}
           />
         </label>
         <div className="settings-row">

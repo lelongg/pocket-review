@@ -4,6 +4,7 @@ export interface CodePrefs {
   fontSize: number
   wrap: boolean
   tabSize: number
+  flip: boolean
 }
 
 export const FONT_SIZE_MIN = 9
@@ -11,12 +12,13 @@ export const FONT_SIZE_MAX = 22
 export const FONT_SIZE_STEP = 0.5
 export const TAB_SIZES = [2, 4, 8] as const
 
-export const DEFAULT_CODE_PREFS: CodePrefs = { fontSize: 12.5, wrap: true, tabSize: 4 }
+export const DEFAULT_CODE_PREFS: CodePrefs = { fontSize: 12.5, wrap: true, tabSize: 4, flip: false }
 
 const KEYS = {
   fontSize: 'pocket-review.code-font-size',
   wrap: 'pocket-review.diff-wrap',
   tabSize: 'pocket-review.code-tab-size',
+  flip: 'pocket-review.diff-flip',
 } as const
 
 function read(key: string): string | null {
@@ -48,6 +50,7 @@ function load(): CodePrefs {
     fontSize: read(KEYS.fontSize) !== null && Number.isFinite(size) ? clampSize(size) : DEFAULT_CODE_PREFS.fontSize,
     wrap: read(KEYS.wrap) !== '0',
     tabSize: (TAB_SIZES as readonly number[]).includes(tab) ? tab : DEFAULT_CODE_PREFS.tabSize,
+    flip: read(KEYS.flip) === '1',
   }
 }
 
@@ -74,6 +77,7 @@ export function setCodePrefs(patch: Partial<CodePrefs>) {
   if (next.tabSize !== current.tabSize) {
     write(KEYS.tabSize, next.tabSize === DEFAULT_CODE_PREFS.tabSize ? null : String(next.tabSize))
   }
+  if (next.flip !== current.flip) write(KEYS.flip, next.flip ? '1' : '0')
   current = next
   applyCodePrefs(current)
   listeners.forEach((l) => l())

@@ -48,3 +48,4 @@ export function StatusIcon({ status, size = 18 }: { status: PullFile['status']; 
     </span>
   )
 }
+export const HistoryIcon = (p: P) => <Svg {...p}><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3" /></Svg>

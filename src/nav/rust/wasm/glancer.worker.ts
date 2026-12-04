@@ -70,9 +70,18 @@ function index() {
   }
   const t0 = performance.now()
   try {
+    const metadata = JSON.parse(new TextDecoder().decode(meta)) as { packages: { name: string; targets: { name: string; src_path: string }[] }[] }
+    for (const pkg of metadata.packages) {
+      pkg.targets = pkg.targets.filter((t) => {
+        const m = mount(t.src_path)
+        const ok = !!m && readFile(m[0], m[1]) !== null
+        if (!ok) log(`skipping target ${pkg.name}::${t.name}: ${t.src_path} is missing`)
+        return ok
+      })
+    }
     const result = glancer.call<{ stats: string }>({
       method: 'load',
-      metadata: JSON.parse(new TextDecoder().decode(meta)),
+      metadata,
       cfg: cfg ? new TextDecoder().decode(cfg) : '',
       sysroot: SYSROOT_LIBRARY,
       reuseCache: true,

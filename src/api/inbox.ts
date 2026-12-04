@@ -55,7 +55,7 @@ const FIELDS = `
       repository { nameWithOwner }
       author { login avatarUrl }
       labels(first: 4) { nodes { name color } }
-      commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 0) { checkRunCount checkRunCountsByState { state count } statusContextCount statusContextCountsByState { state count } } } } } }
+      commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) { checkRunCount checkRunCountsByState { state count } statusContextCount statusContextCountsByState { state count } } } } } }
       viewerLatestReview { state }
     }
   }`

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { SectionId } from '../../api/inbox'
-import { DEFAULT_FILTERS, type InboxFilters } from './filters'
+import { normalizeFilters, type InboxFilters } from './filters'
 
 export interface InboxView {
   id: string
@@ -15,7 +15,7 @@ function load(): InboxView[] {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return []
-    return (JSON.parse(raw) as InboxView[]).map((v) => ({ ...v, filters: { ...DEFAULT_FILTERS, ...v.filters } }))
+    return (JSON.parse(raw) as InboxView[]).map((v) => ({ ...v, filters: normalizeFilters(v.filters) }))
   } catch {
     return []
   }

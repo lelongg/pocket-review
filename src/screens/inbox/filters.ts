@@ -4,7 +4,7 @@ export type CheckFilter = 'any' | 'failure' | 'pending' | 'success'
 export type ReviewFilter = 'any' | 'none' | 'required' | 'approved' | 'changes_requested'
 export type DraftFilter = 'any' | 'ready' | 'draft'
 export type SortFilter = 'updated' | 'created' | 'comments' | 'reactions'
-export type GroupBy = 'none' | 'repo' | 'status' | 'label' | 'author'
+export type GroupBy = 'repo' | 'status' | 'checks' | 'review' | 'label' | 'author'
 
 export interface InboxFilters {
   text: string
@@ -15,7 +15,7 @@ export interface InboxFilters {
   checks: CheckFilter
   review: ReviewFilter
   sort: SortFilter
-  group: GroupBy
+  group: GroupBy[]
 }
 
 export const DEFAULT_FILTERS: InboxFilters = {
@@ -27,16 +27,22 @@ export const DEFAULT_FILTERS: InboxFilters = {
   checks: 'any',
   review: 'any',
   sort: 'updated',
-  group: 'none',
+  group: [],
 }
 
 const KEY = 'pocket-review.inbox-filters'
+
+export function normalizeFilters(raw: Partial<InboxFilters> & { group?: unknown }): InboxFilters {
+  const g = raw.group
+  const group = Array.isArray(g) ? (g as GroupBy[]) : typeof g === 'string' && g !== 'none' ? [g as GroupBy] : []
+  return { ...DEFAULT_FILTERS, ...raw, group }
+}
 
 function load(): InboxFilters {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return DEFAULT_FILTERS
-    return { ...DEFAULT_FILTERS, ...JSON.parse(raw), text: '' }
+    return { ...normalizeFilters(JSON.parse(raw)), text: '' }
   } catch {
     return DEFAULT_FILTERS
   }

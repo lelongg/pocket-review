@@ -10,6 +10,9 @@ export interface PullGroup {
   key: string
   title: string
   color?: string
+  level: number
+  count: number
+  groups: PullGroup[]
   nodes: PullNode[]
 }
 
@@ -17,6 +20,8 @@ function ciState(p: InboxPull) {
   return p.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null
 }
 
+const CHECKS_ORDER = ['Failing', 'Running', 'Passing', 'No checks']
+const REVIEW_ORDER = ['Changes requested', 'Review required', 'No review', 'Approved']
 const STATUS_ORDER = ['Failing checks', 'Changes requested', 'Waiting for review', 'Approved', 'Draft', 'Merged', 'Closed']
 
 function statusOf(p: InboxPull) {
@@ -53,27 +58,67 @@ export function stack(pulls: InboxPull[]): PullNode[] {
   return out
 }
 
-export function groupPulls(pulls: InboxPull[], by: GroupBy): PullGroup[] {
-  if (by === 'none') return [{ key: 'all', title: '', nodes: stack(pulls) }]
-  const groups = new Map<string, { title: string; color?: string; pulls: InboxPull[] }>()
-  const add = (key: string, title: string, p: InboxPull, color?: string) => {
-    const g = groups.get(key) ?? { title, color, pulls: [] }
-    g.pulls.push(p)
-    groups.set(key, g)
+function checksOf(p: InboxPull) {
+  const ci = ciState(p)
+  if (ci === 'FAILURE' || ci === 'ERROR') return 'Failing'
+  if (ci === 'PENDING' || ci === 'EXPECTED') return 'Running'
+  if (ci === 'SUCCESS') return 'Passing'
+  return 'No checks'
+}
+
+function reviewOf(p: InboxPull) {
+  if (p.reviewDecision === 'CHANGES_REQUESTED') return 'Changes requested'
+  if (p.reviewDecision === 'APPROVED') return 'Approved'
+  if (p.reviewDecision === 'REVIEW_REQUIRED') return 'Review required'
+  return 'No review'
+}
+
+const ORDER: Partial<Record<GroupBy, string[]>> = { status: STATUS_ORDER, checks: CHECKS_ORDER, review: REVIEW_ORDER }
+
+function bucketsOf(p: InboxPull, by: GroupBy): { key: string; title: string; color?: string }[] {
+  if (by === 'repo') return [{ key: p.repository.nameWithOwner, title: p.repository.nameWithOwner }]
+  if (by === 'author') {
+    const login = p.author?.login ?? 'ghost'
+    return [{ key: login, title: login }]
   }
+  if (by === 'status') return [{ key: statusOf(p), title: statusOf(p) }]
+  if (by === 'checks') return [{ key: checksOf(p), title: checksOf(p) }]
+  if (by === 'review') return [{ key: reviewOf(p), title: reviewOf(p) }]
+  const labels = p.labels?.nodes ?? []
+  if (!labels.length) return [{ key: '\uffff', title: 'No label' }]
+  return labels.map((l) => ({ key: `l:${l.name}`, title: l.name, color: l.color }))
+}
+
+function split(pulls: InboxPull[], levels: GroupBy[], level: number, prefix: string): PullGroup[] {
+  const by = levels[level]
+  const groups = new Map<string, { title: string; color?: string; pulls: InboxPull[] }>()
   for (const p of pulls) {
-    if (by === 'repo') add(p.repository.nameWithOwner, p.repository.nameWithOwner, p)
-    else if (by === 'author') add(p.author?.login ?? 'ghost', p.author?.login ?? 'ghost', p)
-    else if (by === 'status') {
-      const s = statusOf(p)
-      add(s, s, p)
-    } else {
-      const labels = p.labels?.nodes ?? []
-      if (!labels.length) add('￿', 'No label', p)
-      for (const l of labels) add(`l:${l.name}`, l.name, p, l.color)
+    for (const b of bucketsOf(p, by)) {
+      const g = groups.get(b.key) ?? { title: b.title, color: b.color, pulls: [] }
+      g.pulls.push(p)
+      groups.set(b.key, g)
     }
   }
-  const list = [...groups.entries()].map(([key, g]) => ({ key, title: g.title, color: g.color, nodes: stack(g.pulls) }))
-  if (by === 'status') return list.sort((a, b) => STATUS_ORDER.indexOf(a.key) - STATUS_ORDER.indexOf(b.key))
-  return list.sort((a, b) => b.nodes.length - a.nodes.length || a.key.localeCompare(b.key))
+  const order = ORDER[by]
+  const list = [...groups.entries()].sort(([ka, a], [kb, b]) =>
+    order ? order.indexOf(ka) - order.indexOf(kb) : b.pulls.length - a.pulls.length || ka.localeCompare(kb),
+  )
+  return list.map(([k, g]) => {
+    const key = `${prefix}/${by}:${k}`
+    const last = level === levels.length - 1
+    return {
+      key,
+      title: g.title,
+      color: g.color,
+      level,
+      count: g.pulls.length,
+      groups: last ? [] : split(g.pulls, levels, level + 1, key),
+      nodes: last ? stack(g.pulls) : [],
+    }
+  })
+}
+
+export function groupPulls(pulls: InboxPull[], levels: GroupBy[]): PullGroup[] {
+  if (!levels.length) return [{ key: 'all', title: '', level: 0, count: pulls.length, groups: [], nodes: stack(pulls) }]
+  return split(pulls, levels, 0, '')
 }

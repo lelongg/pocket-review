@@ -90,12 +90,52 @@ const SORT: { id: SortFilter; label: string }[] = [
 ]
 
 const GROUP: { id: GroupBy; label: string }[] = [
-  { id: 'none', label: 'None' },
   { id: 'repo', label: 'Repo' },
   { id: 'status', label: 'Status' },
+  { id: 'checks', label: 'Checks' },
+  { id: 'review', label: 'Review' },
   { id: 'label', label: 'Label' },
   { id: 'author', label: 'Author' },
 ]
+
+function GroupLevels({ value, onChange }: { value: GroupBy[]; onChange: (v: GroupBy[]) => void }) {
+  const rest = GROUP.filter((o) => !value.includes(o.id))
+  const swap = (i: number, j: number) => {
+    const next = [...value]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    onChange(next)
+  }
+  return (
+    <div className="ifl-levels">
+      {value.map((id, i) => (
+        <div key={id} className="ifl-level" style={{ marginLeft: i * 14 }}>
+          <span className="ifl-level-n">{i + 1}</span>
+          <span className="ifl-level-name">{label(GROUP, id)}</span>
+          <button type="button" className="icon-btn" aria-label="Move up" disabled={i === 0} onClick={() => swap(i, i - 1)}>
+            <Icon name="chevronUp" size={18} />
+          </button>
+          <button type="button" className="icon-btn" aria-label="Move down" disabled={i === value.length - 1} onClick={() => swap(i, i + 1)}>
+            <Icon name="chevronDown" size={18} />
+          </button>
+          <button type="button" className="icon-btn" aria-label={`Remove ${label(GROUP, id)}`} onClick={() => onChange(value.filter((x) => x !== id))}>
+            <Icon name="x" size={18} />
+          </button>
+        </div>
+      ))}
+      {rest.length > 0 && (
+        <div className="ifl-level-add">
+          <span className="muted">{value.length ? 'Then by' : 'Group by'}</span>
+          {rest.map((o) => (
+            <button key={o.id} type="button" className="ifl-chip" onClick={() => onChange([...value, o.id])}>
+              <Icon name="plus" size={14} />
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function label<T extends string>(list: { id: T; label: string }[], id: T) {
   return list.find((o) => o.id === id)?.label ?? id
@@ -112,7 +152,7 @@ export function InboxFilterBar({
 }) {
   const [text, setText] = useState(filters.text)
   const [sheet, setSheet] = useState<'all' | 'repos' | null>(null)
-  const extra = filters.group !== 'none' ? 1 : 0
+  const extra = filters.group.length ? 1 : 0
 
   useEffect(() => {
     if (text === filters.text) return
@@ -130,7 +170,7 @@ export function InboxFilterBar({
     ...(filters.draft !== 'any' ? [{ key: 'd', text: label(DRAFT, filters.draft), clear: () => set({ draft: 'any' }) }] : []),
     ...(filters.checks !== 'any' ? [{ key: 'c', text: `Checks ${label(CHECKS, filters.checks).toLowerCase()}`, clear: () => set({ checks: 'any' }) }] : []),
     ...(filters.review !== 'any' ? [{ key: 'v', text: `Review ${label(REVIEW, filters.review).toLowerCase()}`, clear: () => set({ review: 'any' }) }] : []),
-    ...(filters.group !== 'none' ? [{ key: 'g', text: `By ${label(GROUP, filters.group).toLowerCase()}`, clear: () => set({ group: 'none' }) }] : []),
+    ...(filters.group.length ? [{ key: 'g', text: `By ${filters.group.map((g) => label(GROUP, g).toLowerCase()).join(' › ')}`, clear: () => set({ group: [] }) }] : []),
     ...(filters.sort !== 'updated' ? [{ key: 's', text: `By ${label(SORT, filters.sort).toLowerCase()}`, clear: () => set({ sort: 'updated' }) }] : []),
   ]
 
@@ -193,7 +233,7 @@ export function InboxFilterBar({
         <div className="ifl-sheet">
           <section>
             <h3>Group by</h3>
-            <Segmented value={filters.group} options={GROUP} onChange={(group) => set({ group })} />
+            <GroupLevels value={filters.group} onChange={(group) => set({ group })} />
           </section>
           <section>
             <h3>Status</h3>

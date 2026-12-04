@@ -316,3 +316,51 @@
 .inbox-tab.is-view {
   flex: 0 0 auto;
 }
+
+.ifl-levels {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ifl-level {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 0 2px 0 10px;
+  border-radius: 10px;
+  background: var(--bg-inset);
+}
+
+.ifl-level .icon-btn:disabled {
+  opacity: 0.3;
+}
+
+.ifl-level-n {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.ifl-level-name {
+  flex: 1;
+  margin-left: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ifl-level-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 4px;
+  font-size: 13px;
+}

@@ -19,7 +19,7 @@ export function glancerProblems(): string[] {
 
 export function startGlancerWasm(
   opts: { base: string; writes: Record<string, string | Uint8Array>; cached?: ArrayBuffer },
-  hooks: { onProgress?: (p: LspProgress) => void } = {},
+  hooks: { onProgress?: (p: LspProgress) => void; onNote?: (text: string) => void } = {},
 ): Promise<GlancerConnection> {
   const worker = new Worker(new URL('./glancer.worker.ts', import.meta.url), { type: 'module', name: 'rust-glancer' })
   const send = (req: WorkerRequest, transfer: Transferable[] = []) => worker.postMessage(req, transfer)
@@ -29,6 +29,7 @@ export function startGlancerWasm(
   const listeners = new Set<(method: string, params: unknown) => void>()
   let ended = false
   let lastNote = ''
+  let heard = false
   let exitResolve!: (e: LspExit) => void
   const exited = new Promise<LspExit>((r) => (exitResolve = r))
   const ask = <T>(req: Ask): Promise<T> => {
@@ -90,12 +91,15 @@ export function startGlancerWasm(
 
     worker.onmessage = (e: MessageEvent<WorkerEvent>) => {
       const ev = e.data
+      heard = true
       switch (ev.t) {
         case 'progress':
+          if (ev.progress.stage === 'download') lastNote = `downloading ${ev.progress.name}${ev.progress.loaded ? ` (${(ev.progress.loaded / 1048576).toFixed(0)}${ev.progress.total ? ` of ${(ev.progress.total / 1048576).toFixed(0)}` : ''} MB)` : ''}`
           hooks.onProgress?.(ev.progress)
           return
         case 'note':
           lastNote = ev.text
+          hooks.onNote?.(ev.text)
           return
         case 'started':
           hooks.onProgress?.({ stage: 'ready' })
@@ -127,10 +131,18 @@ export function startGlancerWasm(
       }
     }
     worker.onerror = (e) => {
-      const error = e.message || (lastNote ? `the browser stopped Rust Glancer while ${lastNote}, most likely out of memory` : 'Rust Glancer crashed')
+      e.preventDefault()
+      const error = e.message
+        ? `${e.message}${lastNote ? ` while ${lastNote}` : ''}`
+        : !heard
+          ? 'its code could not be loaded, the app was probably updated in the meantime: reload the page'
+          : `the browser stopped Rust Glancer while ${lastNote || 'starting'}, most likely out of memory`
       end({ code: null, stderr: error })
       reject(new Error(error))
     }
-    send({ t: 'start', base: opts.base, bundles: GLANCER_BUNDLES, writes: opts.writes, cached: opts.cached }, opts.cached ? [opts.cached] : [])
+    const transfer = new Set<ArrayBuffer>()
+    for (const d of Object.values(opts.writes)) if (typeof d !== 'string' && d.buffer instanceof ArrayBuffer && d.byteOffset === 0 && d.byteLength === d.buffer.byteLength) transfer.add(d.buffer)
+    if (opts.cached) transfer.add(opts.cached)
+    send({ t: 'start', base: opts.base, bundles: GLANCER_BUNDLES, writes: opts.writes, cached: opts.cached }, [...transfer])
   })
 }

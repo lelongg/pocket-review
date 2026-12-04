@@ -58,6 +58,78 @@ function notify(method: string, params: unknown) {
   post({ t: 'msg', msg: { jsonrpc: '2.0', method, params } })
 }
 
+type Package = { id: string; name: string; manifest_path: string; targets: unknown[] }
+type Node = { id: string; deps?: unknown[]; dependencies?: unknown[] }
+type Metadata = { packages: Package[]; resolve?: { nodes: Node[] } | null }
+type LoadResult = { stats: string; skipped?: string[]; reusedCache?: boolean }
+type Stage = { metadata: Metadata; names: string[]; before: number }
+
+const STAGE_BYTES = 4 * 1048576
+
+function sourceBytes(path: string): number {
+  const m = mount(path)
+  const node = m && (m[1] ? child(m[0], m[1], false) : m[0])
+  if (!(node instanceof Directory)) return 0
+  let total = 0
+  const visit = (d: Directory, top: boolean) => {
+    if (!top && d.contents.has('Cargo.toml')) return
+    for (const [name, n] of d.contents) {
+      if (n instanceof Directory) {
+        if (name !== 'target') visit(n, false)
+      } else if (name.endsWith('.rs')) total += (n as unknown as { data: Uint8Array }).data.byteLength
+    }
+  }
+  visit(node, true)
+  return total
+}
+
+function stages(metadata: Metadata): Stage[] {
+  const nodes = new Map((metadata.resolve?.nodes ?? []).map((n) => [n.id, n]))
+  const byId = new Map(metadata.packages.map((p) => [p.id, p]))
+  const order: Package[] = []
+  const seen = new Set<string>()
+  const visit = (id: string) => {
+    if (seen.has(id)) return
+    seen.add(id)
+    for (const d of (nodes.get(id)?.deps ?? []) as { pkg: string }[]) visit(d.pkg)
+    const p = byId.get(id)
+    if (p) order.push(p)
+  }
+  for (const p of metadata.packages) visit(p.id)
+  const weights = order.map((p) => (p.targets.length ? sourceBytes(p.manifest_path.replace(/\/Cargo\.toml$/, '')) : 0))
+  const total = weights.reduce((a, b) => a + b, 0)
+  const cuts: number[] = []
+  let acc = 0
+  for (const [i, w] of weights.entries()) {
+    if (acc && acc + w > STAGE_BYTES) {
+      cuts.push(i)
+      acc = 0
+    }
+    acc += w
+  }
+  cuts.push(order.length)
+  let done = 0
+  let from = 0
+  return cuts.map((end) => {
+    const keep = new Set(order.slice(0, end).map((p) => p.id))
+    const names = order.slice(from, end).filter((p) => p.targets.length && !p.name.startsWith('pocket-review-pad-')).map((p) => p.name)
+    const before = total ? done / total : 0
+    done += weights.slice(from, end).reduce((a, b) => a + b, 0)
+    from = end
+    return {
+      names,
+      before,
+      metadata: {
+        ...metadata,
+        packages: metadata.packages.map((p) => (keep.has(p.id) ? p : { ...p, targets: [] })),
+        resolve: metadata.resolve && { ...metadata.resolve, nodes: metadata.resolve.nodes.map((n) => (keep.has(n.id) ? n : { ...n, deps: [], dependencies: [] })) },
+      },
+    }
+  })
+}
+
+let stage = ''
+
 function index() {
   if (!glancer || loaded) return
   notify('$/progress', { token: 'rust-glancer/index', value: { kind: 'begin', title: 'Indexing', message: 'indexing the workspace' } })
@@ -70,27 +142,45 @@ function index() {
   }
   const t0 = performance.now()
   try {
-    const metadata = JSON.parse(new TextDecoder().decode(meta)) as { packages: { name: string }[] }
-    const files = [...walk(rg)].length
+    const metadata = JSON.parse(new TextDecoder().decode(meta)) as Metadata
+    let files = 0
+    let bytes = 0
+    const buffers = new Set<ArrayBufferLike>()
+    for (const root of [rg, sysroot]) for (const [, data] of walk(root)) {
+      files++
+      bytes += data.byteLength
+      buffers.add(data.buffer)
+    }
+    let backing = 0
+    for (const b of buffers) backing += b.byteLength
+    log(`files ${files}, ${(bytes / 1048576).toFixed(0)} MB in ${(backing / 1048576).toFixed(0)} MB of buffers`)
     post({ t: 'note', text: `indexing ${metadata.packages.filter((p) => !p.name.startsWith('pocket-review-pad-')).length} packages, ${files} files, ${(glancer.memoryBytes() / 1048576).toFixed(0)} MiB before indexing` })
-    const result = glancer.call<{ stats: string; skipped?: string[]; reusedCache?: boolean }>({
-      method: 'load',
-      metadata,
-      cfg: cfg ? new TextDecoder().decode(cfg) : '',
-      sysroot: SYSROOT_LIBRARY,
-      reuseCache: true,
-    })
+    const steps = stages(metadata)
+    const request = { method: 'load', cfg: cfg ? new TextDecoder().decode(cfg) : '', sysroot: SYSROOT_LIBRARY, reuseCache: true }
+    let result: LoadResult | null = null
+    const skipped = new Set<string>()
+    let rebuilt = false
+    for (const [i, step] of steps.entries()) {
+      stage = steps.length > 1 ? `step ${i + 1} of ${steps.length} (${step.names.slice(0, 3).join(', ')})` : ''
+      const last = i === steps.length - 1
+      const message = steps.length > 1 ? `step ${i + 1} of ${steps.length}: ${step.names.slice(0, 3).join(', ')}${step.names.length > 3 ? '…' : ''}` : 'indexing the workspace'
+      post({ t: 'note', text: `indexing ${message}, ${(glancer.memoryBytes() / 1048576).toFixed(0)} MiB in use` })
+      notify('$/progress', { token: 'rust-glancer/index', value: { kind: 'report', message, percentage: Math.min(99, Math.round(step.before * 100)) } })
+      result = glancer.call<LoadResult>({ ...request, metadata: last ? metadata : step.metadata })
+      for (const path of result.skipped ?? []) skipped.add(path)
+      if (result.reusedCache === false) rebuilt = true
+    }
+    for (const path of skipped) log(`skipped a target whose source is missing: ${path}`)
+    if (rebuilt) log('the saved index did not match the sources, indexed again without it')
     loaded = true
-    for (const path of result.skipped ?? []) log(`skipped a target whose source is missing: ${path}`)
-    if (result.reusedCache === false) log('the saved index did not match the sources, indexed again without it')
-    log(`indexed in ${Math.round(performance.now() - t0)} ms, ${(glancer.memoryBytes() / 1048576).toFixed(0)} MiB: ${result.stats}`)
+    log(`indexed in ${Math.round(performance.now() - t0)} ms over ${steps.length} steps, ${(glancer.memoryBytes() / 1048576).toFixed(0)} MiB: ${result?.stats}`)
     notify('$/progress', { token: 'rust-glancer/index', value: { kind: 'end' } })
     notify('rust-glancer/activeWorkspaceChanged', { state: 'ready', root: '/rg/work' })
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
     const last = stderr.filter((l) => l.trim()).pop()
     const oom = /unreachable|memory|allocation/i.test(`${message} ${last ?? ''}`)
-    const error = `${oom ? `ran out of memory at ${(glancer.memoryBytes() / 1048576).toFixed(0)} MiB` : message}${last && !oom ? `: ${last}` : ''}`
+    const error = `${oom ? `ran out of memory at ${(glancer.memoryBytes() / 1048576).toFixed(0)} MiB` : message}${stage ? ` while indexing ${stage}` : ''}${last && !oom ? `: ${last}` : ''}`
     log(`indexing failed: ${message} ${last ?? ''}`)
     notify('rust-glancer/activeWorkspaceChanged', { state: 'failed', error })
   }
@@ -190,3 +280,5 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
     }
   }
 }
+
+post({ t: 'note', text: 'starting' })

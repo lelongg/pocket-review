@@ -13,6 +13,38 @@ export interface GlancerInstance {
 
 export class GlancerError extends Error {}
 
+const growable = new WeakSet<ArrayBufferLike>()
+
+function ensureSize(file: File, end: number) {
+  const data = file.data
+  if (end <= data.byteLength) return
+  if (growable.has(data.buffer) && data.byteOffset === 0 && end <= data.buffer.byteLength) {
+    file.data = new Uint8Array(data.buffer, 0, end)
+    return
+  }
+  const buffer = new ArrayBuffer(Math.max(end, Math.min(data.byteLength * 2, data.byteLength + 64 * 1048576), 4096))
+  growable.add(buffer)
+  const next = new Uint8Array(buffer, 0, end)
+  next.set(data)
+  file.data = next
+}
+
+type WritableFd = OpenFile & { file: File; file_pos: bigint }
+const proto = OpenFile.prototype as unknown as {
+  fd_write(this: WritableFd, data: Uint8Array): { ret: number; nwritten: number }
+  fd_pwrite(this: WritableFd, data: Uint8Array, offset: bigint): { ret: number; nwritten: number }
+}
+const plainWrite = proto.fd_write
+const plainPwrite = proto.fd_pwrite
+proto.fd_write = function (data) {
+  if (!this.file.readonly) ensureSize(this.file, Number(this.file_pos) + data.byteLength)
+  return plainWrite.call(this, data)
+}
+proto.fd_pwrite = function (data, offset) {
+  if (!this.file.readonly) ensureSize(this.file, Number(offset) + data.byteLength)
+  return plainPwrite.call(this, data, offset)
+}
+
 export function dir(entries: Map<string, Inode> = new Map()): Directory {
   return new Directory(entries)
 }
@@ -74,7 +106,7 @@ export async function instantiate(module: WebAssembly.Module, mounts: Record<str
   return {
     call<T>(request: Record<string, unknown>): T {
       const bytes = new TextEncoder().encode(JSON.stringify(request))
-      const ptr = ex.rg_alloc(bytes.length)
+      const ptr = ex.rg_alloc(bytes.length) >>> 0
       new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes)
       const packed = ex.rg_call(ptr, bytes.length)
       const at = Number(packed >> 32n)

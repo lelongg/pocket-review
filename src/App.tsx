@@ -3,6 +3,7 @@ import { getToken } from './api/client'
 import { Login } from './screens/Login'
 import { Inbox } from './screens/Inbox'
 import { PullScreen } from './screens/PullScreen'
+import { CheckScreen } from './screens/check/CheckScreen'
 import { Settings } from './screens/Settings'
 
 export default function App() {
@@ -17,6 +18,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Inbox />} />
       <Route path="/settings" element={<Settings />} />
+      <Route path="/:owner/:repo/pull/:number/checks/:checkId" element={<CheckScreen />} />
       <Route path="/:owner/:repo/pull/:number/*" element={<PullScreen />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

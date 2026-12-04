@@ -1,3 +1,4 @@
+import { onRequestGet as getLogs } from '../functions/api/logs'
 import { onRequestGet, onRequestPost } from '../functions/api/oauth'
 
 interface Env {
@@ -13,6 +14,10 @@ export default {
       if (request.method === 'GET') return onRequestGet({ request, env })
       if (request.method === 'POST') return onRequestPost({ request, env })
       return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, POST' } })
+    }
+    if (url.pathname === '/api/logs') {
+      if (request.method === 'GET') return getLogs({ request })
+      return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET' } })
     }
     return env.ASSETS.fetch(request)
   },

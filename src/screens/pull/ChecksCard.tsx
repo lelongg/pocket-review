@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useChecks, type CheckState, type FullPull } from '../../api/pull'
 import type { PrRef } from '../../api/types'
 import { ErrorBox } from '../../components/ErrorBox'
@@ -55,14 +56,25 @@ export function ChecksCard({ prRef, pr }: { prRef: PrRef; pr: FullPull }) {
         <ul className="ov-list">
           {items.map((c) => (
             <li key={c.id}>
-              <a className="ov-list-row" href={c.url ?? undefined} target="_blank" rel="noreferrer">
-                <CheckIcon state={c.state} size={16} />
-                <span className="ov-row-main">
-                  <span className="ov-check-name">{c.name}</span>
-                  {c.description && <span className="ov-row-sub">{c.description}</span>}
-                </span>
-                {c.url && <Icon name="external" size={16} className="fg-muted" />}
-              </a>
+              {c.id.startsWith('run-') ? (
+                <Link className="ov-list-row" to={`/${prRef.owner}/${prRef.repo}/pull/${prRef.number}/checks/${c.id.slice(4)}`}>
+                  <CheckIcon state={c.state} size={16} />
+                  <span className="ov-row-main">
+                    <span className="ov-check-name">{c.name}</span>
+                    {c.description && <span className="ov-row-sub">{c.description}</span>}
+                  </span>
+                  <Icon name="chevronRight" size={18} className="fg-muted" />
+                </Link>
+              ) : (
+                <a className="ov-list-row" href={c.url ?? undefined} target="_blank" rel="noreferrer">
+                  <CheckIcon state={c.state} size={16} />
+                  <span className="ov-row-main">
+                    <span className="ov-check-name">{c.name}</span>
+                    {c.description && <span className="ov-row-sub">{c.description}</span>}
+                  </span>
+                  {c.url && <Icon name="external" size={16} className="fg-muted" />}
+                </a>
+              )}
             </li>
           ))}
         </ul>

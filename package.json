@@ -28,6 +28,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
+    "typescript-js": "npm:typescript@^6.0.3",
     "vite": "^8.4.0",
     "vite-plugin-pwa": "^2.0.0"
   }

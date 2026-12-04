@@ -53,3 +53,39 @@
     opacity: 0;
   }
 }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .sheet-backdrop {
+    justify-content: flex-end;
+    align-items: stretch;
+  }
+
+  .sheet {
+    width: min(620px, calc(100% - 72px - var(--safe-left)));
+    max-width: none;
+    max-height: none;
+    height: 100%;
+    border-radius: 16px 0 0 16px;
+    padding-top: var(--safe-top);
+    padding-right: var(--safe-right);
+    animation-name: slide-in-right;
+  }
+
+  .sheet-grabber {
+    display: none;
+  }
+
+  .sheet-title {
+    padding-top: 12px;
+  }
+
+  .sheet-body {
+    flex: 1;
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+}

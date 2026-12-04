@@ -4,7 +4,7 @@ import type { CodeTap } from '../../nav'
 import type { ViewedState } from './api'
 import { usePrefetchFileContent } from './content'
 import { DiffView, type FoldRequest, type FoldState, type LineFocus } from './DiffView'
-import { ArrowRight, ChevronLeft, ChevronRight, ExternalIcon, FoldAllIcon, ListIcon, NoWrapIcon, StatusIcon, UnfoldAllIcon, WrapIcon } from './icons'
+import { ArrowRight, CheckIcon, ChevronLeft, ChevronRight, ExternalIcon, FoldAllIcon, ListIcon, NoWrapIcon, StatusIcon, UnfoldAllIcon, WrapIcon } from './icons'
 import { HoldOldButton } from './HoldOldButton'
 import { githubFileAnchor, splitPath, type Thread } from './model'
 import { ReviewButton } from './ReviewButton'
@@ -76,6 +76,7 @@ export function FileReader({
     onHint: setHint,
   })
 
+  const viewedLabel = isViewed ? (hasNext ? 'Next file' : 'All files') : hasNext ? 'Viewed & next' : 'Mark viewed'
   const hintFile = hint === 'prev' ? files[index - 1] : hint === 'next' ? files[index + 1] : null
 
   return (
@@ -169,19 +170,23 @@ export function FileReader({
         </div>
       )}
 
-      <div className="files-bottombar">
+      <div className="files-bottombar is-reader">
         <button className="btn nav-btn" aria-label="Previous file" disabled={!hasPrev} onClick={() => onGo(index - 1)}>
           <ChevronLeft size={22} />
         </button>
         <button className="btn nav-btn" aria-label="Next file" disabled={!hasNext} onClick={() => onGo(index + 1)}>
           <ChevronRight size={22} />
         </button>
-        <button className={`btn grow ${isViewed ? '' : 'btn-success'}`} onClick={onViewedNext}>
-          {isViewed ? (hasNext ? 'Next file' : 'All files') : hasNext ? 'Viewed & next' : 'Mark viewed'}
+        <button className={`btn grow viewed-next ${isViewed ? '' : 'btn-success'}`} aria-label={viewedLabel} onClick={onViewedNext}>
+          <span className="rail-icon" aria-hidden="true">
+            {isViewed ? <ArrowRight size={22} /> : <CheckIcon size={20} />}
+          </span>
+          <span className="bar-text">{viewedLabel}</span>
+          <span className="rail-text" aria-hidden="true">{isViewed ? (hasNext ? 'Next' : 'Files') : 'Viewed'}</span>
         </button>
         <ReviewButton count={pendingCount} onClick={onOpenReview} compact />
+        {flip && file.patch && <HoldOldButton />}
       </div>
-      {flip && file.patch && <HoldOldButton />}
     </div>
   )
 }

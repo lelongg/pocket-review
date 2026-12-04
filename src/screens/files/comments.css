@@ -220,3 +220,34 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .composer {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 8px;
+  }
+
+  .composer > .composer-hint,
+  .composer > textarea,
+  .composer > .composer-error {
+    grid-column: 1 / -1;
+  }
+
+  .composer-actions {
+    grid-column: -2 / -1;
+  }
+
+  .composer textarea {
+    min-height: 44px;
+    max-height: 45dvh;
+    padding: 8px 10px;
+  }
+
+  .composer-tools .btn,
+  .composer-actions .btn {
+    min-height: 40px;
+  }
+}

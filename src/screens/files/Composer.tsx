@@ -36,8 +36,11 @@ export function Composer({
   useEffect(() => {
     const el = ref.current
     if (!el) return
+    const cs = getComputedStyle(el)
+    const min = parseFloat(cs.minHeight) || 96
+    const max = parseFloat(cs.maxHeight) || 320
     el.style.height = 'auto'
-    el.style.height = `${Math.min(Math.max(el.scrollHeight + 2, 96), 320)}px`
+    el.style.height = `${Math.min(Math.max(el.scrollHeight + 2, min), max)}px`
   }, [value])
 
   return (

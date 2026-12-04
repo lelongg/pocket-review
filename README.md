@@ -1,5 +1,7 @@
 # Pocket Review
 
+**[Open the app → pocket-review.lelong-gerald.workers.dev](https://pocket-review.lelong-gerald.workers.dev)**
+
 A mobile-first web app to review GitHub pull requests from your phone: inbox of PRs waiting for you, one-file-at-a-time diff reader with swipe navigation and syntax highlighting, inline and range comments with suggestions, a pending review that survives reloads, approve / request changes, thread resolution and merging. It installs as a PWA ("Add to Home Screen").
 
 The app is a static single-page app that talks to `api.github.com` directly from the browser. The server-side pieces are two small relays:

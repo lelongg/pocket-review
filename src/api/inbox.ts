@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { graphql } from './client'
 
 export type SectionId = 'review' | 'mine' | 'involved' | 'recent'
@@ -56,11 +56,14 @@ ${SECTIONS.map((s) => `  ${s.id}: search(query: $${s.id}, type: ISSUE, first: 40
 
 export type InboxData = Record<SectionId, { count: number; pulls: InboxPull[] }>
 
-export function useInbox() {
+export function useInbox(extra = '', sort = 'sort:updated-desc') {
   return useQuery({
-    queryKey: ['inbox'],
+    queryKey: extra || sort !== 'sort:updated-desc' ? ['inbox', extra, sort] : ['inbox'],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      const vars = Object.fromEntries(SECTIONS.map((s) => [s.id, s.query]))
+      const vars = Object.fromEntries(
+        SECTIONS.map((s) => [s.id, `${s.query.replace(/sort:\S+/, sort)}${extra ? ` ${extra}` : ''}`]),
+      )
       const data = await graphql<Record<SectionId, SearchResult>>(QUERY, vars)
       const out = {} as InboxData
       for (const s of SECTIONS) {

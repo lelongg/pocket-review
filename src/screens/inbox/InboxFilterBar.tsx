@@ -1,0 +1,310 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { rest } from '../../api/client'
+import type { InboxData } from '../../api/inbox'
+import { BottomSheet } from '../../components/BottomSheet'
+import { Icon } from '../../components/Icon'
+import {
+  activeCount,
+  DEFAULT_FILTERS,
+  type CheckFilter,
+  type DraftFilter,
+  type InboxFilters,
+  type ReviewFilter,
+  type SortFilter,
+} from './filters'
+import './InboxFilters.css'
+
+function useRepoChoices(open: boolean, inbox: InboxData | undefined) {
+  const user = useQuery({
+    queryKey: ['user-repos'],
+    queryFn: () => rest<{ full_name: string }[]>('/user/repos?sort=pushed&per_page=100'),
+    enabled: open,
+    staleTime: 10 * 60_000,
+  })
+  return useMemo(() => {
+    const seen = new Map<string, number>()
+    for (const section of Object.values(inbox ?? {})) {
+      for (const p of section.pulls) seen.set(p.repository.nameWithOwner, (seen.get(p.repository.nameWithOwner) ?? 0) + 1)
+    }
+    const fromInbox = [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n)
+    const rest = (user.data ?? []).map((r) => r.full_name).filter((n) => !seen.has(n))
+    return { repos: [...fromInbox, ...rest], loading: user.isPending && open }
+  }, [inbox, user.data, user.isPending, open])
+}
+
+function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T
+  options: { id: T; label: string }[]
+  onChange: (v: T) => void
+}) {
+  return (
+    <div className="ifl-seg" role="radiogroup">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="radio"
+          aria-checked={value === o.id}
+          className={`ifl-seg-btn${value === o.id ? ' is-on' : ''}`}
+          onClick={() => onChange(o.id)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const DRAFT: { id: DraftFilter; label: string }[] = [
+  { id: 'any', label: 'All' },
+  { id: 'ready', label: 'Ready' },
+  { id: 'draft', label: 'Drafts' },
+]
+
+const CHECKS: { id: CheckFilter; label: string }[] = [
+  { id: 'any', label: 'Any' },
+  { id: 'failure', label: 'Failing' },
+  { id: 'pending', label: 'Running' },
+  { id: 'success', label: 'Passing' },
+]
+
+const REVIEW: { id: ReviewFilter; label: string }[] = [
+  { id: 'any', label: 'Any' },
+  { id: 'none', label: 'None' },
+  { id: 'required', label: 'Waiting' },
+  { id: 'approved', label: 'Approved' },
+  { id: 'changes_requested', label: 'Changes' },
+]
+
+const SORT: { id: SortFilter; label: string }[] = [
+  { id: 'updated', label: 'Updated' },
+  { id: 'created', label: 'Created' },
+  { id: 'comments', label: 'Comments' },
+  { id: 'reactions', label: 'Reactions' },
+]
+
+function label<T extends string>(list: { id: T; label: string }[], id: T) {
+  return list.find((o) => o.id === id)?.label ?? id
+}
+
+export function InboxFilterBar({
+  filters,
+  onChange,
+  inbox,
+}: {
+  filters: InboxFilters
+  onChange: (f: InboxFilters) => void
+  inbox: InboxData | undefined
+}) {
+  const [text, setText] = useState(filters.text)
+  const [sheet, setSheet] = useState<'all' | 'repos' | null>(null)
+
+  useEffect(() => {
+    if (text === filters.text) return
+    const t = window.setTimeout(() => onChange({ ...filters, text }), 450)
+    return () => window.clearTimeout(t)
+  }, [text, filters, onChange])
+
+  const set = (patch: Partial<InboxFilters>) => onChange({ ...filters, ...patch })
+  const count = activeCount(filters)
+
+  const chips: { key: string; text: string; clear: () => void }[] = [
+    ...filters.repos.map((r) => ({ key: `r:${r}`, text: r.split('/')[1] ?? r, clear: () => set({ repos: filters.repos.filter((x) => x !== r) }) })),
+    ...(filters.author.trim() ? [{ key: 'a', text: `by ${filters.author.trim()}`, clear: () => set({ author: '' }) }] : []),
+    ...(filters.label.trim() ? [{ key: 'l', text: `label ${filters.label.trim()}`, clear: () => set({ label: '' }) }] : []),
+    ...(filters.draft !== 'any' ? [{ key: 'd', text: label(DRAFT, filters.draft), clear: () => set({ draft: 'any' }) }] : []),
+    ...(filters.checks !== 'any' ? [{ key: 'c', text: `Checks ${label(CHECKS, filters.checks).toLowerCase()}`, clear: () => set({ checks: 'any' }) }] : []),
+    ...(filters.review !== 'any' ? [{ key: 'v', text: `Review ${label(REVIEW, filters.review).toLowerCase()}`, clear: () => set({ review: 'any' }) }] : []),
+    ...(filters.sort !== 'updated' ? [{ key: 's', text: `By ${label(SORT, filters.sort).toLowerCase()}`, clear: () => set({ sort: 'updated' }) }] : []),
+  ]
+
+  return (
+    <div className="ifl">
+      <div className="ifl-row">
+        <label className="ifl-search">
+          <Icon name="search" size={17} />
+          <input
+            type="search"
+            inputMode="search"
+            placeholder="Search pull requests"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && onChange({ ...filters, text })}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+          {text && (
+            <button
+              type="button"
+              className="ifl-clear"
+              aria-label="Clear search"
+              onClick={() => {
+                setText('')
+                onChange({ ...filters, text: '' })
+              }}
+            >
+              <Icon name="x" size={16} />
+            </button>
+          )}
+        </label>
+        <button type="button" className={`ifl-btn${filters.repos.length ? ' is-on' : ''}`} onClick={() => setSheet('repos')} aria-label="Repositories">
+          <Icon name="repo" size={17} />
+          {filters.repos.length > 0 && <span className="ifl-count">{filters.repos.length}</span>}
+        </button>
+        <button type="button" className={`ifl-btn${count - filters.repos.length > 0 ? ' is-on' : ''}`} onClick={() => setSheet('all')} aria-label="Filters">
+          <Icon name="filter" size={18} />
+          {count - filters.repos.length > 0 && <span className="ifl-count">{count - filters.repos.length}</span>}
+        </button>
+      </div>
+      {chips.length > 0 && (
+        <div className="ifl-chips">
+          {chips.map((c) => (
+            <button key={c.key} type="button" className="ifl-chip" onClick={c.clear}>
+              <span>{c.text}</span>
+              <Icon name="x" size={13} strokeWidth={2.4} />
+            </button>
+          ))}
+          {chips.length > 1 && (
+            <button type="button" className="ifl-chip ifl-chip-reset" onClick={() => onChange({ ...DEFAULT_FILTERS, text: filters.text })}>
+              Clear all
+            </button>
+          )}
+        </div>
+      )}
+      <RepoSheet open={sheet === 'repos'} onClose={() => setSheet(null)} selected={filters.repos} onChange={(repos) => set({ repos })} inbox={inbox} />
+      <BottomSheet open={sheet === 'all'} onClose={() => setSheet(null)} title="Filters">
+        <div className="ifl-sheet">
+          <section>
+            <h3>Status</h3>
+            <Segmented value={filters.draft} options={DRAFT} onChange={(draft) => set({ draft })} />
+          </section>
+          <section>
+            <h3>Checks</h3>
+            <Segmented value={filters.checks} options={CHECKS} onChange={(checks) => set({ checks })} />
+          </section>
+          <section>
+            <h3>Review</h3>
+            <Segmented value={filters.review} options={REVIEW} onChange={(review) => set({ review })} />
+          </section>
+          <section className="ifl-two">
+            <label>
+              <h3>Author</h3>
+              <input
+                placeholder="login"
+                value={filters.author}
+                onChange={(e) => set({ author: e.target.value })}
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </label>
+            <label>
+              <h3>Label</h3>
+              <input
+                placeholder="bug"
+                value={filters.label}
+                onChange={(e) => set({ label: e.target.value })}
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </label>
+          </section>
+          <section>
+            <h3>Sort by</h3>
+            <Segmented value={filters.sort} options={SORT} onChange={(sort) => set({ sort })} />
+          </section>
+          <div className="ifl-sheet-actions">
+            <button type="button" className="btn" onClick={() => onChange({ ...DEFAULT_FILTERS, text: filters.text, repos: filters.repos })}>
+              Reset
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => setSheet(null)}>
+              Done
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
+    </div>
+  )
+}
+
+function RepoSheet({
+  open,
+  onClose,
+  selected,
+  onChange,
+  inbox,
+}: {
+  open: boolean
+  onClose: () => void
+  selected: string[]
+  onChange: (repos: string[]) => void
+  inbox: InboxData | undefined
+}) {
+  const [q, setQ] = useState('')
+  const { repos, loading } = useRepoChoices(open, inbox)
+  const needle = q.trim().toLowerCase()
+  const typed = /^[\w.-]+\/[\w.-]+$/.test(q.trim()) ? q.trim() : null
+  const list = useMemo(() => {
+    const all = [...selected, ...repos.filter((r) => !selected.includes(r))]
+    return needle ? all.filter((r) => r.toLowerCase().includes(needle)) : all
+  }, [repos, selected, needle])
+  const toggle = (r: string) => onChange(selected.includes(r) ? selected.filter((x) => x !== r) : [...selected, r])
+
+  return (
+    <BottomSheet open={open} onClose={onClose} title="Repositories">
+      <div className="ifl-repos">
+        <label className="ifl-search">
+          <Icon name="search" size={17} />
+          <input
+            placeholder="Find or type owner/name"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+        </label>
+        <div className="ifl-repo-list">
+          {typed && !list.some((r) => r.toLowerCase() === typed.toLowerCase()) && (
+            <button type="button" className="ifl-repo" onClick={() => toggle(typed)}>
+              <span className="ifl-check" />
+              <span className="ifl-repo-name">
+                Add <strong>{typed}</strong>
+              </span>
+            </button>
+          )}
+          {list.map((r) => {
+            const on = selected.includes(r)
+            const [owner, name] = r.split('/')
+            return (
+              <button key={r} type="button" className={`ifl-repo${on ? ' is-on' : ''}`} onClick={() => toggle(r)} aria-pressed={on}>
+                <span className="ifl-check">{on && <Icon name="check" size={14} strokeWidth={3} />}</span>
+                <span className="ifl-repo-name">
+                  <span className="muted">{owner}/</span>
+                  <strong>{name}</strong>
+                </span>
+              </button>
+            )
+          })}
+          {loading && <div className="muted ifl-note">Loading your repositories…</div>}
+          {!loading && list.length === 0 && !typed && <div className="muted ifl-note">No repository matches.</div>}
+        </div>
+        <div className="ifl-sheet-actions">
+          <button type="button" className="btn" onClick={() => onChange([])} disabled={!selected.length}>
+            All repositories
+          </button>
+          <button type="button" className="btn btn-primary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </BottomSheet>
+  )
+}

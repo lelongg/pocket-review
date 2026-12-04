@@ -17,6 +17,10 @@ The installed app is a share target (`share_target` in the web app manifest): on
 
 An installed web app can only claim links to its own origin, so it cannot take over `github.com` links by itself. On Android, [URLCheck](https://github.com/TrianguloY/URLCheck) set as the default browser can rewrite them with a user pattern of its Pattern module that replaces `github.com` with the app's host on pull request links. iOS Safari does not support share targets; a Shortcut in the share sheet that replaces `github.com` with the app's host and opens the result does the same job.
 
+## Inbox
+
+The inbox has four tabs (to review, mine, involved, recent) backed by GitHub search. A search field and filters narrow all four at once: repositories (picked from the ones in your inbox and the ones you pushed to most recently, or typed as `owner/name`), author, label, draft or ready, checks failing, running or passing, review state, and sort order. Filters are added to each tab's search query, so counts stay exact; they are remembered between visits, the search text is not.
+
 ## Landscape
 
 On a phone held sideways (landscape and at most 540 px tall), the layout gives the height to the code. The pull request header folds onto one line with its tabs and slides away while scrolling down, coming back on the first scroll up. In the file reader the bottom bar becomes a rail on the right edge, under the thumb: Review, hold for the old code, previous and next file, and Viewed & next at the bottom. Sheets (navigation, review, more) open as a full-height panel from the right so the code stays visible beside them, and the comment composers shrink to fit above the keyboard. Safe-area insets on the left and right keep content clear of notches.

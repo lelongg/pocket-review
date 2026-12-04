@@ -188,3 +188,32 @@
 .swipe-next {
   right: 12px;
 }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .reader-head {
+    min-height: 44px;
+    padding-top: 0;
+    padding-bottom: 0;
+    transition: top 0.2s ease;
+  }
+
+  .reader-name {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .reader-base {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .reader-meta {
+    flex: 0 1 auto;
+  }
+
+  .files-tab:has(textarea:focus) .reader-head {
+    position: relative;
+    top: 0;
+  }
+}

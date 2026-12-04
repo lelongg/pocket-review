@@ -6,6 +6,7 @@ import type { PrRef } from '../api/types'
 import { ErrorBox } from '../components/ErrorBox'
 import { Icon } from '../components/Icon'
 import { TopBar } from '../components/TopBar'
+import { SHORT_LANDSCAPE, useHideOnScroll, useMediaQuery } from '../lib/landscape'
 import { SubmitReviewSheet } from '../review/SubmitReviewSheet'
 import { usePendingReview } from '../review/store'
 import { FilesTab } from './files/FilesTab'
@@ -49,6 +50,8 @@ export function PullScreen() {
   const [reviewOpen, setReviewOpen] = useState(false)
   const [mergeOpen, setMergeOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const short = useMediaQuery(SHORT_LANDSCAPE)
+  const headHidden = useHideOnScroll(short, headerHeight)
 
   const basePath = `/${prRef.owner}/${prRef.repo}/pull/${prRef.number}`
   const tabs: { id: Tab; label: string; path: string; count?: number }[] = [
@@ -60,7 +63,7 @@ export function PullScreen() {
   const notFound = pull.error instanceof GitHubError && pull.error.status === 404
 
   return (
-    <div className={`pull-screen tab-${tab}`} style={{ '--pull-header-h': `${headerHeight}px` } as CSSProperties}>
+    <div className={`pull-screen tab-${tab}${headHidden ? ' head-hidden' : ''}`} style={{ '--pull-header-h': `${headerHeight}px` } as CSSProperties}>
       <div className="pull-header" ref={headerRef}>
         <TopBar
           back="/"

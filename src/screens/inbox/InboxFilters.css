@@ -402,3 +402,8 @@
   background: color-mix(in srgb, var(--accent) 13%, transparent);
   color: var(--accent);
 }
+
+.ifl-chip.ifl-chip-save {
+  background: var(--accent);
+  color: var(--bg);
+}

@@ -160,11 +160,15 @@ function label<T extends string>(list: { id: T; label: string }[], id: T) {
 
 export function InboxFilterBar({
   filters,
+  saved,
   onChange,
+  onSave,
   inbox,
 }: {
   filters: InboxFilters
+  saved: InboxFilters
   onChange: (f: InboxFilters) => void
+  onSave: () => void
   inbox: InboxPull[] | undefined
 }) {
   const [text, setText] = useState(filters.text)
@@ -180,17 +184,20 @@ export function InboxFilterBar({
   const set = (patch: Partial<InboxFilters>) => onChange({ ...filters, ...patch })
   const count = activeCount(filters)
 
+  const same = (k: keyof InboxFilters) => JSON.stringify(filters[k]) === JSON.stringify(saved[k])
+  const revert = (k: keyof InboxFilters) => () => set({ [k]: saved[k] })
+  const text_ = (v: string, empty: string) => v.trim() || empty
   const chips: { key: string; text: string; clear: () => void }[] = [
-    ...(filters.me !== 'any' ? [{ key: 'm', text: `Me: ${label(ME, filters.me).toLowerCase()}`, clear: () => set({ me: 'any' }) }] : []),
-    ...(filters.state !== 'all' ? [{ key: 'st', text: label(STATE, filters.state), clear: () => set({ state: 'all' }) }] : []),
-    ...filters.repos.map((r) => ({ key: `r:${r}`, text: r.split('/')[1] ?? r, clear: () => set({ repos: filters.repos.filter((x) => x !== r) }) })),
-    ...(filters.author.trim() ? [{ key: 'a', text: `by ${filters.author.trim()}`, clear: () => set({ author: '' }) }] : []),
-    ...(filters.label.trim() ? [{ key: 'l', text: `label ${filters.label.trim()}`, clear: () => set({ label: '' }) }] : []),
-    ...(filters.draft !== 'any' ? [{ key: 'd', text: label(DRAFT, filters.draft), clear: () => set({ draft: 'any' }) }] : []),
-    ...(filters.checks !== 'any' ? [{ key: 'c', text: `Checks ${label(CHECKS, filters.checks).toLowerCase()}`, clear: () => set({ checks: 'any' }) }] : []),
-    ...(filters.review !== 'any' ? [{ key: 'v', text: `Review ${label(REVIEW, filters.review).toLowerCase()}`, clear: () => set({ review: 'any' }) }] : []),
-    ...(filters.group.length ? [{ key: 'g', text: `By ${filters.group.map((g) => label(GROUP, g).toLowerCase()).join(' › ')}`, clear: () => set({ group: [] }) }] : []),
-    ...(filters.sort !== 'updated' ? [{ key: 's', text: `By ${label(SORT, filters.sort).toLowerCase()}`, clear: () => set({ sort: 'updated' }) }] : []),
+    ...(same('me') ? [] : [{ key: 'm', text: `Me: ${label(ME, filters.me).toLowerCase()}`, clear: revert('me') }]),
+    ...(same('state') ? [] : [{ key: 'st', text: `State ${label(STATE, filters.state).toLowerCase()}`, clear: revert('state') }]),
+    ...(same('repos') ? [] : [{ key: 'r', text: filters.repos.length ? filters.repos.map((r) => r.split('/')[1] ?? r).join(', ') : 'All repos', clear: revert('repos') }]),
+    ...(same('author') ? [] : [{ key: 'a', text: `by ${text_(filters.author, 'anyone')}`, clear: revert('author') }]),
+    ...(same('label') ? [] : [{ key: 'l', text: `label ${text_(filters.label, 'any')}`, clear: revert('label') }]),
+    ...(same('draft') ? [] : [{ key: 'd', text: filters.draft === 'any' ? 'Drafts and ready' : label(DRAFT, filters.draft), clear: revert('draft') }]),
+    ...(same('checks') ? [] : [{ key: 'c', text: `Checks ${label(CHECKS, filters.checks).toLowerCase()}`, clear: revert('checks') }]),
+    ...(same('review') ? [] : [{ key: 'v', text: `Review ${label(REVIEW, filters.review).toLowerCase()}`, clear: revert('review') }]),
+    ...(same('group') ? [] : [{ key: 'g', text: filters.group.length ? `By ${filters.group.map((g) => label(GROUP, g).toLowerCase()).join(' › ')}` : 'No grouping', clear: revert('group') }]),
+    ...(same('sort') ? [] : [{ key: 's', text: `Sort ${label(SORT, filters.sort).toLowerCase()}`, clear: revert('sort') }]),
   ]
 
   return (
@@ -240,11 +247,13 @@ export function InboxFilterBar({
               <Icon name="x" size={13} strokeWidth={2.4} />
             </button>
           ))}
-          {chips.filter((c) => c.key !== 'm' && c.key !== 'st').length > 1 && (
-            <button type="button" className="ifl-chip ifl-chip-reset" onClick={() => onChange({ ...DEFAULT_FILTERS, text: filters.text, me: filters.me, state: filters.state })}>
-              Clear all
-            </button>
-          )}
+          <button type="button" className="ifl-chip ifl-chip-reset" onClick={() => onChange({ ...saved, text: filters.text })}>
+            Revert
+          </button>
+          <button type="button" className="ifl-chip ifl-chip-save" onClick={onSave}>
+            <Icon name="check" size={14} strokeWidth={2.4} />
+            Save to tab
+          </button>
         </div>
       )}
       <RepoSheet open={sheet === 'repos'} onClose={() => setSheet(null)} selected={filters.repos} onChange={(repos) => set({ repos })} inbox={inbox} />

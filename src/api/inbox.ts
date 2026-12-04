@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQueries, type UseQueryResult } from '@tanstack/react-query'
 import { graphql } from './client'
 
 export type CheckState = 'SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED' | null
@@ -58,28 +58,25 @@ export interface InboxResult {
   pulls: InboxPull[]
 }
 
-export type InboxData = Record<string, InboxResult>
+const SEARCH = `query Inbox($q: String!) {
+  search(query: $q, type: ISSUE, first: 40) {${FIELDS}
+  }
+}`
 
-export function useInbox(queries: { id: string; query: string }[]) {
-  const key = queries.map((q) => [q.id, q.query])
-  return useQuery({
-    queryKey: ['inbox', key],
-    enabled: queries.length > 0,
-    placeholderData: keepPreviousData,
-    queryFn: async () => {
-      const vars = queries.map((_, i) => `$q${i}: String!`).join(', ')
-      const body = queries.map((_, i) => `  q${i}: search(query: $q${i}, type: ISSUE, first: 40) {${FIELDS}\n  }`).join('\n')
-      const data = await graphql<Record<string, SearchResult>>(`query Inbox(${vars}) {\n${body}\n}`, Object.fromEntries(queries.map((q, i) => [`q${i}`, q.query])))
-      const out: InboxData = {}
-      queries.forEach((q, i) => {
-        const r = data[`q${i}`]
-        out[q.id] = { count: r.issueCount, pulls: r.nodes.filter((n): n is InboxPull => 'number' in n) }
-      })
-      return out
-    },
-    refetchOnWindowFocus: true,
-    refetchInterval: 5 * 60_000,
+export function useInbox(queries: { id: string; query: string | null }[]) {
+  const results = useQueries({
+    queries: queries.map((q) => ({
+      queryKey: ['inbox', q.query],
+      enabled: !!q.query,
+      queryFn: async (): Promise<InboxResult> => {
+        const data = await graphql<{ search: SearchResult }>(SEARCH, { q: q.query })
+        return { count: data.search.issueCount, pulls: data.search.nodes.filter((n): n is InboxPull => 'number' in n) }
+      },
+      refetchOnWindowFocus: true,
+      refetchInterval: 5 * 60_000,
+    })),
   })
+  return Object.fromEntries(queries.map((q, i) => [q.id, results[i]])) as Record<string, UseQueryResult<InboxResult>>
 }
 
 export function parsePullUrl(input: string): { owner: string; repo: string; number: number } | null {

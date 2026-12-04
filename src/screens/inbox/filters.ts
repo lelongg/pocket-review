@@ -58,6 +58,10 @@ const ME: Record<MeFilter, string> = {
 
 const STATE: Record<StateFilter, string> = { open: 'is:open', merged: 'is:merged', closed: 'is:closed is:unmerged', all: '' }
 
+export function tooBroad(f: InboxFilters): boolean {
+  return f.me === 'any' && !f.repos.length && !f.author.trim() && !f.label.trim() && !f.text.trim()
+}
+
 export function viewQuery(f: InboxFilters): string {
   return ['is:pr', STATE[f.state], ME[f.me], 'archived:false', filterQuery(f), `sort:${f.sort}-desc`].filter(Boolean).join(' ')
 }

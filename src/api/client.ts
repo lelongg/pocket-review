@@ -44,8 +44,19 @@ async function send(input: string, init: RequestInit): Promise<Response> {
     reportNetworkOk()
     return res
   } catch (e) {
-    if (isNetworkError(e)) reportNetworkError()
+    if (!isNetworkError(e)) throw e
+    if (await reachable()) throw new GitHubError(0, 'GitHub dropped this request without an answer. It may be too heavy: narrow the filters and try again.')
+    reportNetworkError()
     throw e
+  }
+}
+
+async function reachable(): Promise<boolean> {
+  try {
+    await fetch(API + '/rate_limit', { cache: 'no-store' })
+    return true
+  } catch {
+    return false
   }
 }
 

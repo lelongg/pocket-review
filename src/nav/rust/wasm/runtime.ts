@@ -88,7 +88,12 @@ export function* walk(root: Directory, prefix = ''): Generator<[string, Uint8Arr
   }
 }
 
-export async function instantiate(module: WebAssembly.Module, mounts: Record<string, Directory>, log: (line: string) => void = () => undefined): Promise<GlancerInstance> {
+export async function instantiate(
+  module: WebAssembly.Module,
+  mounts: Record<string, Directory>,
+  log: (line: string) => void = () => undefined,
+  opts: { reserveBytes?: number } = {},
+): Promise<GlancerInstance> {
   const wasi = new WASI(
     [],
     [],
@@ -100,15 +105,20 @@ export async function instantiate(module: WebAssembly.Module, mounts: Record<str
     ],
     { debug: false },
   )
-  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport })
+  const imports: Record<string, (...args: unknown[]) => unknown> = {}
+  for (const [name, fn] of Object.entries(wasi.wasiImport as Record<string, (...args: unknown[]) => unknown>)) {
+    imports[name] = (...args) => fn(...args.map((a) => (typeof a === 'number' ? a >>> 0 : a)))
+  }
+  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: imports })
   wasi.initialize(instance as unknown as { exports: { memory: WebAssembly.Memory; _initialize?: () => unknown } })
   const ex = instance.exports as unknown as GlancerExports
+  if (opts.reserveBytes) ex.memory.grow(Math.ceil(opts.reserveBytes / 65536))
   return {
     call<T>(request: Record<string, unknown>): T {
       const bytes = new TextEncoder().encode(JSON.stringify(request))
       const ptr = ex.rg_alloc(bytes.length) >>> 0
       new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes)
-      const packed = ex.rg_call(ptr, bytes.length)
+      const packed = BigInt.asUintN(64, ex.rg_call(ptr, bytes.length))
       const at = Number(packed >> 32n)
       const len = Number(packed & 0xffffffffn)
       const reply = JSON.parse(new TextDecoder().decode(new Uint8Array(ex.memory.buffer, at, len))) as { result?: T; error?: string }

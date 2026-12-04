@@ -69,4 +69,15 @@ const third = await session(rg, ['core/src/lib.rs'])
 check('loads when a dependency loses its lib.rs, over the saved index', !(third.result instanceof Error), String(third.result))
 if (!(third.result instanceof Error)) check('reports the dependency as skipped', third.result.skipped.includes('/rg/work/core/src/lib.rs'), third.result.skipped)
 
+const high = new Directory(new Map())
+for (const [path, text] of Object.entries(files)) writeFile(high, `work/${path}`, text)
+const big = await instantiate(module, { '/rg': high }, () => undefined, { reserveBytes: 2200 * 1048576 })
+try {
+  const r = big.call<{ stats: string }>({ method: 'load', metadata: metadata(), cfg: '', reuseCache: true })
+  check('loads with wasm memory above 2 GiB', big.memoryBytes() > 2 ** 31 && !!r.stats, big.memoryBytes())
+  check('navigates with wasm memory above 2 GiB', definition(big, '/rg/work/app/src/lib.rs', 1, 11).includes('/rg/work/core/src/lib.rs'), null)
+} catch (e) {
+  check('loads with wasm memory above 2 GiB', false, String(e))
+}
+
 process.exit(failures ? 1 : 0)

@@ -4,6 +4,8 @@
   "bundles": [
     "rust-glancer",
     "rust-std",
-    "rust-std-index"
+    "rust-std-index",
+    "nil",
+    "nu"
   ]
 }

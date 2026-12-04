@@ -44,7 +44,6 @@ export const LSP_SERVERS: Partial<Record<LangId, ServerDef>> = {
       cmd: '/nix/store/2la230qyx28jvwbr35slg40n7535klmh-nil-2026-07-23/bin/nil',
       args: [],
       env: { HOME: '/tmp' },
-      memoryMiB: 256,
     },
   },
   nu: {
@@ -56,7 +55,6 @@ export const LSP_SERVERS: Partial<Record<LangId, ServerDef>> = {
       cmd: '/nix/store/iw4b4npfv7p7pqj5h6dn1gjfgg2ayi5b-nushell-0.117.0/bin/nu',
       args: ['--lsp', '--no-config-file'],
       env: { HOME: '/tmp' },
-      memoryMiB: 384,
     },
   },
 }

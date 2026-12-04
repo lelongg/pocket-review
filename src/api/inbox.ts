@@ -1,4 +1,4 @@
-import { useQueries, type UseQueryResult } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueries, type UseQueryResult } from '@tanstack/react-query'
 import { graphql } from './client'
 
 export type CheckState = 'SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED' | null
@@ -37,11 +37,13 @@ export interface InboxPull {
 
 interface SearchResult {
   issueCount: number
+  pageInfo: { hasNextPage: boolean; endCursor: string | null }
   nodes: (InboxPull | Record<string, never>)[]
 }
 
 const FIELDS = `
   issueCount
+  pageInfo { hasNextPage endCursor }
   nodes {
     ... on PullRequest {
       id number title url isDraft state updatedAt additions deletions totalCommentsCount reviewDecision baseRefName headRefName
@@ -56,12 +58,33 @@ const FIELDS = `
 export interface InboxResult {
   count: number
   pulls: InboxPull[]
+  next: string | null
 }
 
-const SEARCH = `query Inbox($q: String!) {
-  search(query: $q, type: ISSUE, first: 40) {${FIELDS}
+function toResult(r: SearchResult): InboxResult {
+  return { count: r.issueCount, pulls: r.nodes.filter((n): n is InboxPull => 'number' in n), next: r.pageInfo.hasNextPage ? r.pageInfo.endCursor : null }
+}
+
+const SEARCH = `query Inbox($q: String!, $after: String) {
+  search(query: $q, type: ISSUE, first: 40, after: $after) {${FIELDS}
   }
 }`
+
+const SEARCH_MORE = `query InboxMore($q: String!, $after: String) {
+  search(query: $q, type: ISSUE, first: 50, after: $after) {${FIELDS}
+  }
+}`
+
+export function useMorePulls(query: string | null, after: string | null, on: boolean) {
+  return useInfiniteQuery({
+    queryKey: ['inbox', 'more', query, after],
+    enabled: on && !!query && !!after,
+    initialPageParam: after,
+    getNextPageParam: (last: InboxResult) => last.next,
+    queryFn: async ({ pageParam }) => toResult((await graphql<{ search: SearchResult }>(SEARCH_MORE, { q: query, after: pageParam })).search),
+    staleTime: 60_000,
+  })
+}
 
 export function useInbox(queries: { id: string; query: string | null }[]) {
   const results = useQueries({
@@ -69,8 +92,7 @@ export function useInbox(queries: { id: string; query: string | null }[]) {
       queryKey: ['inbox', q.query],
       enabled: !!q.query,
       queryFn: async (): Promise<InboxResult> => {
-        const data = await graphql<{ search: SearchResult }>(SEARCH, { q: q.query })
-        return { count: data.search.issueCount, pulls: data.search.nodes.filter((n): n is InboxPull => 'number' in n) }
+        return toResult((await graphql<{ search: SearchResult }>(SEARCH, { q: q.query })).search)
       },
       refetchOnWindowFocus: true,
       refetchInterval: 5 * 60_000,

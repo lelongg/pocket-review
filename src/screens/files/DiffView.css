@@ -440,13 +440,12 @@
   color: var(--accent);
 }
 
-.diff-flip .dl-change-mod .dl-add:not(.dl-sel),
-.diff-flip .dl-change-mod .dl-del:not(.dl-sel) {
-  background: var(--mod-bg);
+.diff-flip .dl-change-mod .dl:not(.dl-sel):not(.dl-moved) {
+  background: var(--bg);
 }
 
-.diff-flip .dl-change-mod .dl-add:not(.dl-sel) .dl-num,
-.diff-flip .dl-change-mod .dl-del:not(.dl-sel) .dl-num {
+.diff-flip .dl-change-mod .dl:not(.dl-sel):not(.dl-moved) .dl-num,
+.diff-flip .dl-change-mod .dl:not(.dl-sel):not(.dl-moved) .dl-fold {
   background: linear-gradient(var(--mod-num), var(--mod-num)), var(--bg);
 }
 
@@ -511,12 +510,8 @@
   white-space: nowrap;
 }
 
-.diff-flip .dl-change-mod .dl-words:not(.dl-sel),
-.diff-flip .dl-change-mod .dl-reformat:not(.dl-sel) {
-  background: var(--bg);
-}
-
-.diff-flip .dl-change-mod .dl-reformat:not(.dl-sel) .dl-num {
+.diff-flip .dl-change-mod .dl.dl-reformat:not(.dl-sel) .dl-num,
+.diff-flip .dl-change-mod .dl.dl-reformat:not(.dl-sel) .dl-fold {
   background: var(--bg-subtle);
 }
 
@@ -528,7 +523,8 @@
   background: var(--add-bg);
 }
 
-.diff-flip .dl-change-mod .dl-add.dl-lone:not(.dl-sel) .dl-num {
+.diff-flip .dl-change-mod .dl-add.dl-lone:not(.dl-sel) .dl-num,
+.diff-flip .dl-change-mod .dl-add.dl-lone:not(.dl-sel) .dl-fold {
   background: linear-gradient(var(--add-num), var(--add-num)), var(--bg);
 }
 
@@ -541,7 +537,8 @@
   background: var(--del-bg);
 }
 
-.diff-flip .dl-change-mod .dl-del.dl-lone:not(.dl-sel) .dl-num {
+.diff-flip .dl-change-mod .dl-del.dl-lone:not(.dl-sel) .dl-num,
+.diff-flip .dl-change-mod .dl-del.dl-lone:not(.dl-sel) .dl-fold {
   background: linear-gradient(var(--del-num), var(--del-num)), var(--bg);
 }
 

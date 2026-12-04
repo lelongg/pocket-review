@@ -53,7 +53,7 @@ export interface Loc {
   snippet: Snippet
 }
 
-export type ResolutionVia = 'local' | 'file' | 'import' | 'member' | 'index' | 'path'
+export type ResolutionVia = 'local' | 'file' | 'import' | 'member' | 'index' | 'path' | 'lsp'
 
 export interface RefTarget {
   name: string

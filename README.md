@@ -64,6 +64,20 @@ Tapping a symbol in a TypeScript or JavaScript file runs the real TypeScript lan
 - The nearest `tsconfig.json` or `jsconfig.json` is honoured, including `extends` (local or from npm), project `references` (the project that includes the file is picked), `paths`, `customConditions` and `types`.
 - Dependency types come from jsDelivr, file by file, at the version in `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` or `bun.lock` (falling back to the declared range). With a lockfile, packages it does not list are treated as not installed. Workspace packages resolve to their sources in the repository. Standard library files come from the matching `typescript` release. Everything fetched is kept in the Cache API, and the worker stops fetching at 96 MB of source text.
 
+## Precise Rust navigation
+
+Rust files get compiler-grade definitions, references and hover from [Rust Glancer](https://github.com/rust-glancer/rust-glancer), a low-memory Rust language server, running unmodified in the browser under [unkernel](https://github.com/pithings/unkernel) (a Linux kernel compiled to WebAssembly). Nothing has to be added to the reviewed repositories.
+
+- Needs JSPI: Chrome and Edge 137+ (desktop and Android), Firefox 153+, Safari or any iOS browser on iOS 27+. Elsewhere, and whenever the server is not ready yet or fails, the tree-sitter engine answers.
+- It starts on the first tap in a Rust file of the head revision. That first tap is answered by tree-sitter; later taps are precise once the server is ready. Taps on the base side stay on tree-sitter.
+- `cargo metadata` is rebuilt in the browser from the workspace's `Cargo.toml` files and `Cargo.lock`: workspace members and inherited fields, path dependencies, target-specific dependencies (evaluated for aarch64 Linux) and feature unification. Registry dependencies are downloaded from static.crates.io at their locked version (`.rs`, `.md` and `Cargo.toml` only) and kept in the Cache API. Git dependencies and repositories without `Cargo.lock` are indexed without those dependencies.
+- The standard library is pre-indexed: the app ships a Rust Glancer query cache built on an empty crate (`rust-std-index`), padded to 512 Cargo packages so that std lands at the same package ranks for any project. Only the workspace and its dependencies are indexed in the browser. After the first indexing the project's query cache is saved in the Cache API per repository, so the next pull request of the same repository starts warm.
+- Definitions into std or dependencies open as read-only peeks (`@std/…`, `@crates/…`).
+
+`src/nav/lsp/` is the generic host: one unkernel kernel in a worker (`host.worker.ts`), language servers as guest processes on pipes, read-only bundles mounted over 9p from gzip tarballs, writable in-memory mounts for project files. `startLspServer()` in `src/nav/lsp/index.ts` returns a JSON-RPC connection. The Rust provider is `src/nav/rust/`.
+
+Bundles (`lsp-bundles.json`) are release assets of this repository, built by `.github/workflows/lsp-bundles.yml` (Rust Glancer as a static aarch64 musl binary with stand-in `cargo` and `rustc` scripts from `tools/lsp-bundles/`, std sources from the pinned toolchain). `npm run build` downloads them with `scripts/fetch-lsp-bundles.mjs`, splits them into parts under the Worker's 25 MiB asset limit and writes `public/lsp/bundles.json`; a bundle that cannot be downloaded is skipped and precise navigation falls back for it. `LSP_BUNDLES_DIR` points the script at local files instead.
+
 ## Scopes
 
 The OAuth flow requests `repo` (read and write pull requests, including private repositories) and `read:org` (team review requests).

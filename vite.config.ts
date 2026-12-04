@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   base: './',
   worker: { format: 'es' },
+  optimizeDeps: { exclude: ['unkernel'] },
   plugins: [
     react(),
     VitePWA({
@@ -29,7 +30,7 @@ export default defineConfig({
       workbox: {
         navigateFallback: 'index.html',
         globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
-        globIgnores: ['**/tree-sitter-*.wasm', '**/ts.worker-*.js'],
+        globIgnores: ['**/tree-sitter-*.wasm', '**/ts.worker-*.js', '**/unkernel*.wasm', '**/virgl*', '**/kwvk-naga*', '**/vk-host*', '**/host.worker*', 'lsp/**'],
         runtimeCaching: [
           {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/tree-sitter-[\w-]+\.wasm$/.test(url.pathname),

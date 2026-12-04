@@ -2,7 +2,6 @@ import json, os, subprocess, sys, threading, time
 
 root = sys.argv[1]
 timeout = float(os.environ.get("RG_INDEX_TIMEOUT", "3000"))
-max_ms = os.environ.get("RG_INDEX_MAX_MS")
 
 proc = subprocess.Popen(
     ["rust-glancer", "lsp"], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
@@ -108,5 +107,4 @@ proc.wait(timeout=300)
 print(f"indexed in {elapsed[0]} ms, rust-glancer exited with {proc.returncode} after {time.time() - start:.1f} s", file=sys.stderr)
 if proc.returncode != 0:
     sys.exit(proc.returncode)
-if max_ms and elapsed[0] > int(max_ms):
-    sys.exit(f"indexing took {elapsed[0]} ms, expected a warm start under {max_ms} ms")
+print(elapsed[0])

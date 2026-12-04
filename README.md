@@ -36,49 +36,22 @@ npm run dev
 
 The OAuth flow requests `repo` (read and write pull requests, including private repositories) and `read:org` (team review requests).
 
-## Precompiled Rust index
+## Precompiled std index for Rust
 
-Rust Glancer needs minutes and close to 1 GB of RAM to index a project and the standard library on a phone, but restarts in seconds from a saved index. A reusable workflow builds that index on GitHub's ARM runners at every push and stores it on a `pocket-review-index` branch of the repository, where the app picks up the index of a pull request's head commit.
+Inside the browser, Rust Glancer spends most of its first start (minutes and close to 1 GB of RAM on a phone) indexing the standard library. `.github/workflows/rust-std-index.yml` builds that part once, on an ARM runner with the same `lsp-bundles-v1` binary and std sources as the app, and attaches it to that release as `rust-std-index.tar.gz`. Nothing is needed in the reviewed repositories: the app reuses it for any project and only indexes the project and its dependencies.
 
-### Enabling it in a Rust repository
+Rust Glancer keys its cache by package rank and appends the std packages after the Cargo ones, so the index only matches when the package count is the same. The app therefore pads its `cargo metadata` with empty packages up to 512 packages in all, as `.github/rust-index/pad.py` does. A project with more packages gets no std reuse.
 
-Add `.github/workflows/pocket-review.yml`:
-
-```yaml
-name: Pocket Review
-on: push
-permissions:
-  contents: write
-jobs:
-  rust-index:
-    uses: lelongg/pocket-review/.github/workflows/rust-index.yml@main
-```
-
-Optional inputs: `path` (Cargo workspace root, default `.`), `keep` (indexes kept besides the default branch's latest, default 20), `runs-on` (default `ubuntu-24.04-arm`; it must be an aarch64 Linux runner). Pull requests from forks are not indexed: their commits are pushed to the fork. On a private repository, ARM runner minutes count toward the account's Actions usage.
-
-### Index contract
-
-The index is only valid for the exact Rust Glancer binary and std sources it was built with, at the exact paths below, so CI and the browser guest use the same `lsp-bundles-v1` release assets and the same layout.
+### Contract with the app
 
 | Path in the guest | Content |
 |---|---|
 | `/opt/rust-glancer` | `rust-glancer.tar.gz`: `bin/rust-glancer` (aarch64 musl), `bin/cargo` and `bin/rustc` stand-ins answering from `/rg/meta` |
 | `/sysroot` | `rust-std.tar.gz`: `lib/rustlib/src/rust/library` from rust-src |
-| `/rg/work` | the workspace at the indexed commit (`.rs`, `.toml`, `.lock` and `.md` files) |
-| `/rg/deps/<name>-<version>` | sources of every non-workspace package, same file filter |
-| `/rg/meta/cargo-metadata.json` | `cargo metadata --format-version 1` rewritten to the paths above, `target_directory` = `/rg/work/target` |
-| `/rg/meta/rustc-cfg.txt` | `rustc --print cfg --target aarch64-unknown-linux-gnu -C debug-assertions` |
-| `/rg/meta/index.json` | `{format: 1, rustGlancerRev, rustSrc, commit, ref, date}` |
-| `/rg/work/target/rust_glancer/` | the Rust Glancer index |
+| `/rg/work` | the workspace, always at this path, with `/rg/work/Cargo.toml` as workspace manifest |
+| `/rg/meta/cargo-metadata.json` | `cargo metadata --format-version 1` with guest paths, `target_directory` = `/rg/work/target`, then padded: `pocket-review-pad-NNNN` packages (from `0000`) appended to `packages` and `resolve.nodes` up to 512 packages, each `/rg/pad/<name>/Cargo.toml` with an empty `src/lib.rs` lib target, edition 2021, no dependency |
+| `/rg/meta/rustc-cfg.txt` and `/rg/work/target/rust_glancer/` | `rust-std-index.tar.gz`, extracted into `/rg` before the first start |
 
-Rust Glancer runs as `rust-glancer lsp` with cwd `/rg/work`, `HOME=/tmp` and `/opt/rust-glancer/bin` first in `PATH`.
+Rust Glancer runs as `rust-glancer lsp` with cwd `/rg/work`, `HOME=/tmp` and `/opt/rust-glancer/bin` first in `PATH`. After its first start, the index under `/rg/work/target` also holds the project and dependencies, so persisting that directory gives sub-second restarts.
 
-On the `pocket-review-index` branch, rewritten as a single commit at each run:
-
-- `rust/<sha>.tar.gz`: gzip tar of `work`, `deps` and `meta`, to extract into `/rg`;
-- `rust/<sha>.json`: `/rg/meta/index.json` plus `size` in bytes;
-- `rust/latest.json`: `{sha, ref, date}` of the latest index of the default branch, always kept. When a pull request's head commit has no index yet, this one still saves the std and dependency work: only changed workspace files are reindexed.
-
-The app reads them with `GET /repos/{owner}/{repo}/contents/rust/<file>?ref=pocket-review-index` and `Accept: application/vnd.github.raw`, which works with CORS and for private repositories, up to 100 MB. The workflow fails rather than publish a bigger archive.
-
-`.github/workflows/rust-index-test.yml` builds the index of `.github/rust-index/fixture` and checks that Rust Glancer restarts from the unpacked archive in under a second.
+The workflow fails unless `.github/rust-index/fixture` (16 dependencies) indexes at least twice as fast from the std index as from scratch. Measured on an x86 build of the same Rust Glancer: 4.1 s cold, 1.0 s from the std index, 0.2 s on restart. `.github/rust-index/prepare.py` builds the `/rg` tree from a local checkout with real cargo, for tests.

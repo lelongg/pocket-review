@@ -10,8 +10,10 @@ on:
     paths:
       - .github/rust-index/**
       - .github/workflows/rust-std-index.yml
+  workflow_run:
+    workflows: [LSP bundles]
+    types: [completed]
   workflow_dispatch:
-  workflow_call:
 
 env:
   LSP_BUNDLES_TAG: lsp-bundles-v1
@@ -19,6 +21,7 @@ env:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: write

@@ -87,3 +87,23 @@ The OAuth flow requests `repo` (read and write pull requests, including private 
 The file reader asks [difftastic](https://github.com/Wilfred/difftastic) which tokens really changed, by running it in the browser as WebAssembly (`src/screens/files/semdiff/difft.wasm.gz`, 8 MB, downloaded once on the first changed file and kept by the service worker). Measured on Pixel 7 emulation with a 4x CPU throttle: about 0.8 s for a small file and 2 s for a 600-line TSX file, against 6 to 14 s for the same binary under unkernel. Until it answers, for files without a grammar, for files over 400 kB and under Data Saver, a token diff in TypeScript is shown instead; it also finds moved blocks, which difftastic does not. GitHub's hunks and line numbers are kept so comments stay anchored.
 
 `scripts/difftastic-wasm/build.sh` rebuilds the binary: difftastic 0.72.0 with `wasi.patch` (no jemalloc, no temp dir lookup on WASI), wasi-sdk 25, target `wasm32-wasip1`, a 16 MiB stack, stripped and gzipped.
+
+## Precompiled std index for Rust
+
+Inside the browser, Rust Glancer spends most of its first start (minutes and close to 1 GB of RAM on a phone) indexing the standard library. `.github/workflows/rust-std-index.yml` builds that part once, on an ARM runner with the same `lsp-bundles-v1` binary and std sources as the app, and attaches it to that release as `rust-std-index.tar.gz`. Nothing is needed in the reviewed repositories: the app reuses it for any project and only indexes the project and its dependencies.
+
+Rust Glancer keys its cache by package rank and appends the std packages after the Cargo ones, so the index only matches when the package count is the same. The app therefore pads its `cargo metadata` with empty packages up to 512 packages in all, as `.github/rust-index/pad.py` does. A project with more packages gets no std reuse.
+
+### Contract with the app
+
+| Path in the guest | Content |
+|---|---|
+| `/opt/rust-glancer` | `rust-glancer.tar.gz`: `bin/rust-glancer` (aarch64 musl), `bin/cargo` and `bin/rustc` stand-ins answering from `/rg/meta` |
+| `/sysroot` | `rust-std.tar.gz`: `lib/rustlib/src/rust/library` from rust-src |
+| `/rg/work` | the workspace, always at this path, with `/rg/work/Cargo.toml` as workspace manifest |
+| `/rg/meta/cargo-metadata.json` | `cargo metadata --format-version 1` with guest paths, `target_directory` = `/rg/work/target`, then padded: `pocket-review-pad-NNNN` packages (from `0000`) appended to `packages` and `resolve.nodes` up to 512 packages, each `/rg/pad/<name>/Cargo.toml` with an empty `src/lib.rs` lib target, edition 2021, no dependency |
+| `/rg/meta/rustc-cfg.txt` and `/rg/work/target/rust_glancer/` | `rust-std-index.tar.gz`, extracted into `/rg` before the first start |
+
+Rust Glancer runs as `rust-glancer lsp` with cwd `/rg/work`, `HOME=/tmp` and `/opt/rust-glancer/bin` first in `PATH`. After its first start, the index under `/rg/work/target` also holds the project and dependencies, so persisting that directory gives sub-second restarts.
+
+The workflow fails unless `.github/rust-index/fixture` (16 dependencies) indexes at least twice as fast from the std index as from scratch. Measured on an x86 build of the same Rust Glancer: 4.1 s cold, 1.0 s from the std index, 0.2 s on restart. `.github/rust-index/prepare.py` builds the `/rg` tree from a local checkout with real cargo, for tests.

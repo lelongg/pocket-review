@@ -1,0 +1,82 @@
+name: Rust std index
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/rust-index/**
+      - .github/workflows/rust-std-index.yml
+  pull_request:
+    paths:
+      - .github/rust-index/**
+      - .github/workflows/rust-std-index.yml
+  workflow_run:
+    workflows: [LSP bundles]
+    types: [completed]
+  workflow_dispatch:
+
+env:
+  LSP_BUNDLES_TAG: lsp-bundles-v1
+  PACKAGES: 512
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust Glancer and std sources
+        run: |
+          base="https://github.com/${{ github.repository }}/releases/download/$LSP_BUNDLES_TAG"
+          sudo mkdir -p /rg /sysroot /opt/rust-glancer
+          sudo chown "$(id -u):$(id -g)" /rg /sysroot /opt/rust-glancer
+          curl -fsSL -o "$RUNNER_TEMP/rust-glancer.tar.gz" "$base/rust-glancer.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/rust-std.tar.gz" "$base/rust-std.tar.gz"
+          tar -xzf "$RUNNER_TEMP/rust-glancer.tar.gz" -C /opt/rust-glancer
+          tar -xzf "$RUNNER_TEMP/rust-std.tar.gz" -C /sysroot
+          file /opt/rust-glancer/bin/rust-glancer
+      - name: Install cargo
+        run: |
+          if ! command -v cargo >/dev/null; then
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Index std
+        run: |
+          python3 .github/rust-index/prepare.py .github/rust-index/seed /rg
+          python3 .github/rust-index/pad.py "$PACKAGES"
+          (cd /rg/work && env -i HOME=/tmp PATH=/opt/rust-glancer/bin:/usr/bin:/bin \
+            python3 "$GITHUB_WORKSPACE/.github/rust-index/index.py" /rg/work)
+          tar -C /rg -czf "$RUNNER_TEMP/rust-std-index.tar.gz" --owner=0 --group=0 --numeric-owner \
+            work/target meta/rustc-cfg.txt
+          ls -l "$RUNNER_TEMP/rust-std-index.tar.gz"
+      - name: Check that a project with dependencies reuses it
+        run: |
+          rm -rf /rg/work /rg/deps /rg/meta /rg/pad
+          python3 .github/rust-index/prepare.py .github/rust-index/fixture /rg
+          python3 .github/rust-index/pad.py "$PACKAGES"
+          index() {
+            (cd /rg/work && env -i HOME=/tmp PATH=/opt/rust-glancer/bin:/usr/bin:/bin \
+              python3 "$GITHUB_WORKSPACE/.github/rust-index/index.py" /rg/work)
+          }
+          cold=$(index)
+          rm -rf /rg/work/target
+          tar -xzf "$RUNNER_TEMP/rust-std-index.tar.gz" -C /rg
+          seeded=$(index)
+          echo "Fixture indexed in $cold ms cold, $seeded ms from the std index"
+          if [ $((seeded * 2)) -gt "$cold" ]; then
+            echo "::error::The std index was not reused ($seeded ms against $cold ms cold)"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-std-index
+          path: ${{ runner.temp }}/rust-std-index.tar.gz
+          retention-days: 7
+      - name: Attach to the release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$LSP_BUNDLES_TAG" "$RUNNER_TEMP/rust-std-index.tar.gz" --clobber --repo "${{ github.repository }}"

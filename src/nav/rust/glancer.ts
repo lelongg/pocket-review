@@ -277,7 +277,7 @@ export class GlancerProvider implements NavProvider {
     const session: Session = { key, root, conn, ready: new Promise((r) => (markReady = r)), isReady: false, opened: new Set() }
     const timer = setTimeout(() => {
       markReady(false)
-      if (this.current === session && !session.isReady) this.status.set('failed', `still indexing after ${READY_TIMEOUT_MS / 60000} min`)
+      if (this.current === session && !session.isReady) this.status.set('indexing', `over ${READY_TIMEOUT_MS / 60000} min so far`)
     }, READY_TIMEOUT_MS)
     conn.onNotification((method, params) => {
       const state = method === 'rust-glancer/activeWorkspaceChanged' ? (params as { state?: string })?.state : undefined

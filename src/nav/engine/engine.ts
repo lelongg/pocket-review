@@ -55,6 +55,7 @@ export interface EngineDeps {
 interface TreeData {
   all: Set<string>
   blobs: Map<string, { sha: string; size: number }>
+  files: Map<string, string>
 }
 
 interface GitTree {
@@ -169,9 +170,10 @@ export class NavEngine {
         entries = t.tree.filter((e) => e.type === 'blob').map((e) => [e.path, e.sha, e.size ?? 0])
         await this.deps.store.put('tree', key, entries)
       }
-      const data: TreeData = { all: new Set(), blobs: new Map() }
+      const data: TreeData = { all: new Set(), blobs: new Map(), files: new Map() }
       for (const [path, sha, size] of entries) {
         data.all.add(path)
+        data.files.set(path, sha)
         if (isIndexable(path, size)) data.blobs.set(path, { sha, size })
       }
       s.tree = data
@@ -323,9 +325,9 @@ export class NavEngine {
 
   async source(side: Side, path: string): Promise<string | null> {
     const tree = await this.loadTree(side)
-    const entry = tree.blobs.get(path)
-    if (!entry) return null
-    return this.blob(entry.sha)
+    const sha = tree.files.get(path)
+    if (!sha) return null
+    return this.blob(sha)
   }
 
   private async blob(sha: string): Promise<string> {

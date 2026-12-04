@@ -1,11 +1,31 @@
-import { computeSemDiff, type InputLine } from './engine'
+import { difftastic, type DifftasticInput } from './difftastic'
+import { computeSemDiff, type InputLine, type SemDiff } from './engine'
 
-self.onmessage = (e: MessageEvent<{ id: number; lines: InputLine[] }>) => {
-  let result = null
-  try {
-    result = computeSemDiff(e.data.lines)
-  } catch {
-    result = null
-  }
-  ;(self as unknown as Worker).postMessage({ id: e.data.id, result })
+interface Request {
+  id: number
+  lines: InputLine[]
+  structural: DifftasticInput | null
+}
+
+let queue = Promise.resolve()
+
+self.onmessage = (e: MessageEvent<Request>) => {
+  const { id, lines, structural } = e.data
+  queue = queue.then(async () => {
+    let result: SemDiff | null = null
+    let structuralDone = false
+    try {
+      result = computeSemDiff(lines)
+      if (structural) {
+        const s = await difftastic(lines, structural, result).catch(() => null)
+        if (s) {
+          result = s
+          structuralDone = true
+        }
+      }
+    } catch {
+      result = null
+    }
+    ;(self as unknown as Worker).postMessage({ id, result, structural: structuralDone })
+  })
 }

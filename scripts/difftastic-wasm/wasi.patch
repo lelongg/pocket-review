@@ -1,0 +1,44 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 09ef2ca..8d871ae 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -138,7 +138,7 @@ tree-sitter-zig = "1.1.2"
+ ts-parser-perl = "1.2.0"
+ 
+ 
+-[target.'cfg(not(any(windows, target_os = "illumos", target_os = "freebsd")))'.dependencies]
++[target.'cfg(not(any(windows, target_os = "illumos", target_os = "freebsd", target_family = "wasm")))'.dependencies]
+ tikv-jemallocator = "0.7"
+ 
+ [dev-dependencies]
+diff --git a/src/main.rs b/src/main.rs
+index 4cb7258..0540ca0 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -99,10 +99,10 @@ use crate::parse::syntax;
+ ///
+ /// For reference, Jemalloc uses 10-20% more time (although up to 33%
+ /// more instructions) when testing on sample files.
+-#[cfg(not(any(windows, target_os = "illumos", target_os = "freebsd")))]
++#[cfg(not(any(windows, target_os = "illumos", target_os = "freebsd", target_family = "wasm")))]
+ use tikv_jemallocator::Jemalloc;
+ 
+-#[cfg(not(any(windows, target_os = "illumos", target_os = "freebsd")))]
++#[cfg(not(any(windows, target_os = "illumos", target_os = "freebsd", target_family = "wasm")))]
+ #[global_allocator]
+ static GLOBAL: Jemalloc = Jemalloc;
+ 
+diff --git a/src/options.rs b/src/options.rs
+index eb3aa7d..eed6214 100644
+--- a/src/options.rs
++++ b/src/options.rs
+@@ -605,6 +605,9 @@ fn common_path_suffix(lhs_path: &Path, rhs_path: &Path) -> Option<String> {
+ 
+ /// Does `path` look like "/tmp/git-blob-abcdef/modified_field.txt"?
+ fn is_git_tmpfile(path: &Path) -> bool {
++    if cfg!(target_family = "wasm") {
++        return false;
++    }
+     let Ok(rel_path) = path.strip_prefix(std::env::temp_dir()) else {
+         return false;
+     };

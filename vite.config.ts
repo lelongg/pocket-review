@@ -32,6 +32,15 @@ export default defineConfig({
         globIgnores: ['**/tree-sitter-*.wasm', '**/ts.worker-*.js'],
         runtimeCaching: [
           {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/difft\.wasm-[\w-]+\.gz$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'difftastic',
+              expiration: { maxEntries: 2, maxAgeSeconds: 31536000 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/tree-sitter-[\w-]+\.wasm$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {

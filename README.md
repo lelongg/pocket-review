@@ -9,6 +9,14 @@ The app is a static single-page app that talks to `api.github.com` directly from
 
 Tapping a check run on a pull request opens a check screen: status and duration, annotations that jump to the line in the diff, the check's summary, and for GitHub Actions the job log split by step with ANSI colours, failing steps opened, jump between errors, search, line wrapping, copy of a step's log, and re-run of the failed jobs or of the job.
 
+## Opening pull request links
+
+The app answers on the same paths as GitHub: replacing `github.com` with the app's host in a pull request link (`/owner/repo/pull/123`, or `/owner/repo/pull/123/files` for the Files tab) opens that pull request in the app. A small inline script at the top of `index.html` turns the path into the app's hash route before any asset loads, so it also works when the installed app's service worker serves the page offline. Signing in from such a link comes back to the pull request afterwards.
+
+The installed app is a share target (`share_target` in the web app manifest): on Android, sharing a link to "Pocket Review" from any app opens the pull request it contains. Text without a pull request link opens the "Open a pull request" sheet prefilled with it.
+
+An installed web app can only claim links to its own origin, so it cannot take over `github.com` links by itself. On Android, [URLCheck](https://github.com/TrianguloY/URLCheck) set as the default browser can rewrite them with a user pattern of its Pattern module that replaces `github.com` with the app's host on pull request links. iOS Safari does not support share targets; a Shortcut in the share sheet that replaces `github.com` with the app's host and opens the result does the same job.
+
 ## Landscape
 
 On a phone held sideways (landscape and at most 540 px tall), the layout gives the height to the code. The pull request header folds onto one line with its tabs and slides away while scrolling down, coming back on the first scroll up. In the file reader the bottom bar becomes a rail on the right edge, under the thumb: Review, hold for the old code, previous and next file, and Viewed & next at the bottom. Sheets (navigation, review, more) open as a full-height panel from the right so the code stays visible beside them, and the comment composers shrink to fit above the keyboard. Safe-area insets on the left and right keep content clear of notches.

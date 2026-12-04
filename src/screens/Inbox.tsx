@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { SECTIONS, useInbox, type SectionId } from '../api/inbox'
 import { useViewer } from '../api/viewer'
 import { usePrefetchPulls } from '../offline/prefetch'
@@ -36,6 +36,8 @@ export function Inbox() {
   const inbox = useInbox()
   const [section, setSection] = useState<SectionId>(loadSection)
   const [openSheet, setOpenSheet] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const shared = params.get('open')
 
   function select(id: SectionId) {
     setSection(id)
@@ -114,7 +116,15 @@ export function Inbox() {
         </main>
       </PullToRefresh>
 
-      <InboxOpenSheet open={openSheet} onClose={() => setOpenSheet(false)} />
+      <InboxOpenSheet
+        key={shared ?? ''}
+        initial={shared ?? ''}
+        open={openSheet || shared !== null}
+        onClose={() => {
+          setOpenSheet(false)
+          if (shared !== null) setParams({}, { replace: true })
+        }}
+      />
     </div>
   )
 }

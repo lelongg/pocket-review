@@ -533,7 +533,7 @@ export class NavEngine {
     this.crawl(side)
     const node = this.nodeAt(parsed.root, parsed.source, tap, mod)
     const analysis = await this.analysisFor(side, tap.path)
-    const base = { name: tap.word, lang, target: { name: tap.word, side, lang } }
+    const base = { name: tap.word, lang, target: { name: tap.word, side, lang, at: { path: tap.path, line: tap.line, column: tap.column } } }
     if (!node || !analysis) return { ...base, precise: false, via: null, definitions: [], candidates: [], partial: !s.finished }
     const ctx: Ctx = { side, path: tap.path, lang, root: parsed.root, node, name: node.childCount === 0 && node.text ? node.text : tap.word, analysis, host: this.host(side) }
     if (ctx.name.length > 120 || /\s/.test(ctx.name.trim())) ctx.name = tap.word
@@ -545,7 +545,7 @@ export class NavEngine {
     const name = r.name ?? ctx.name
     const definitions = await Promise.all(r.defs.map((t) => this.snippet(side, t)))
     const cands = await Promise.all(r.candidates.slice(0, 30).map((t) => this.snippet(side, t)))
-    const target: RefTarget = { name: definitions[0]?.kind === 'file' ? ctx.name : name, side, lang }
+    const target: RefTarget = { name: definitions[0]?.kind === 'file' ? ctx.name : name, side, lang, at: { path: tap.path, line: tap.line, column: tap.column } }
     if (r.local) target.local = { path: r.local.path, line: r.local.line + 1, column: r.local.col }
     return {
       name,

@@ -1,0 +1,95 @@
+name: LSP bundles
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - lsp-bundles.json
+      - tools/lsp-bundles/**
+      - .github/workflows/lsp-bundles.yml
+  pull_request:
+    paths:
+      - lsp-bundles.json
+      - tools/lsp-bundles/**
+      - .github/workflows/lsp-bundles.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lsp-bundles
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  RUST_GLANCER_REV: d7753f06d1e79e1f70ef6e598b00619cac12a111
+  RUST_SRC_TOOLCHAIN: 1.100.0
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      assets: ${{ steps.tag.outputs.assets }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        run: |
+          tag=$(jq -r .tag lsp-bundles.json)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --prerelease --title "LSP bundles ($tag)" \
+              --notes "Language server binaries and sources that Pocket Review serves for in-browser navigation under unkernel. Built by .github/workflows/lsp-bundles.yml."
+          fi
+          echo "assets=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | join(",")')" >> "$GITHUB_OUTPUT"
+
+  rust-glancer:
+    needs: release
+    if: ${{ !contains(format(',{0},', needs.release.outputs.assets), ',rust-glancer.tar.gz,') }}
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: |
+          git init rust-glancer
+          git -C rust-glancer fetch --depth 1 https://github.com/rust-glancer/rust-glancer "$RUST_GLANCER_REV"
+          git -C rust-glancer checkout FETCH_HEAD
+      - working-directory: rust-glancer
+        env:
+          CC_aarch64_unknown_linux_musl: musl-gcc
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add aarch64-unknown-linux-musl
+          cargo build --release --locked --target aarch64-unknown-linux-musl -p rust-glancer
+      - run: |
+          mkdir -p stage/bin
+          cp rust-glancer/target/aarch64-unknown-linux-musl/release/rust-glancer stage/bin/
+          strip stage/bin/rust-glancer
+          file stage/bin/rust-glancer | grep -q 'statically linked'
+          cp tools/lsp-bundles/rust-glancer/bin/* stage/bin/
+          chmod 755 stage/bin/*
+          tar --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -C stage -cf - . | gzip -9n > rust-glancer.tar.gz
+          gh release upload "${{ needs.release.outputs.tag }}" rust-glancer.tar.gz -R "$GITHUB_REPOSITORY" --clobber
+
+  rust-std:
+    needs: release
+    if: ${{ !contains(format(',{0},', needs.release.outputs.assets), ',rust-std.tar.gz,') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rustup toolchain install "$RUST_SRC_TOOLCHAIN" --profile minimal --component rust-src
+          src="$(rustc +"$RUST_SRC_TOOLCHAIN" --print sysroot)/lib/rustlib/src/rust/library"
+          dest=stage/lib/rustlib/src/rust/library
+          mkdir -p "$dest"
+          cp "$src/Cargo.toml" "$src/Cargo.lock" "$dest/"
+          cd "$src"
+          find core alloc std proc_macro backtrace portable-simd/crates/core_simd portable-simd/crates/std_float stdarch/crates/core_arch std_detect \
+            \( -name tests -o -name benches \) -prune -o \( -name '*.rs' -o -name '*.md' -o -name Cargo.toml \) -type f -print \
+            | tar -cf - -T - | tar -xf - -C "$GITHUB_WORKSPACE/$dest"
+          cd "$GITHUB_WORKSPACE"
+          for k in core alloc std proc_macro; do test -f "$dest/$k/src/lib.rs"; done
+          tar --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -C stage -cf - . | gzip -9n > rust-std.tar.gz
+          gh release upload "${{ needs.release.outputs.tag }}" rust-std.tar.gz -R "$GITHUB_REPOSITORY" --clobber

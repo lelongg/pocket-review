@@ -510,3 +510,42 @@
   color: var(--accent);
   white-space: nowrap;
 }
+
+.diff-flip .dl-change-mod .dl-words:not(.dl-sel),
+.diff-flip .dl-change-mod .dl-reformat:not(.dl-sel) {
+  background: var(--bg);
+}
+
+.diff-flip .dl-change-mod .dl-reformat:not(.dl-sel) .dl-num {
+  background: var(--bg-subtle);
+}
+
+.diff-flip .dl-change-mod .dl-reformat .dl-sign::after {
+  color: var(--fg-muted);
+}
+
+.diff-flip .dl-change-mod .dl-add.dl-lone:not(.dl-sel) {
+  background: var(--add-bg);
+}
+
+.diff-flip .dl-change-mod .dl-add.dl-lone:not(.dl-sel) .dl-num {
+  background: linear-gradient(var(--add-num), var(--add-num)), var(--bg);
+}
+
+.diff-flip .dl-change-mod .dl-add.dl-lone .dl-sign::after {
+  content: '+';
+  color: var(--success);
+}
+
+.diff-flip .dl-change-mod .dl-del.dl-lone:not(.dl-sel) {
+  background: var(--del-bg);
+}
+
+.diff-flip .dl-change-mod .dl-del.dl-lone:not(.dl-sel) .dl-num {
+  background: linear-gradient(var(--del-num), var(--del-num)), var(--bg);
+}
+
+.diff-flip .dl-change-mod .dl-del.dl-lone .dl-sign::after {
+  content: '−';
+  color: var(--danger);
+}

@@ -86,8 +86,11 @@ function toRanges(text: string, changes: Change[]): Range[] {
   const sorted = [...changes].sort((a, b) => a.start - b.start)
   const out: Range[] = []
   for (const c of sorted) {
-    const s = conv(c.start)
-    const e = conv(c.end)
+    let s = conv(c.start)
+    let e = conv(c.end)
+    while (s < e && /\s/.test(text[s])) s++
+    while (e > s && /\s/.test(text[e - 1])) e--
+    if (s >= e) continue
     const last = out[out.length - 1]
     if (last && text.slice(last[1], s).trim() === '') last[1] = Math.max(last[1], e)
     else out.push([s, e])
@@ -134,7 +137,8 @@ export async function difftastic(lines: InputLine[], input: DifftasticInput, bas
   lines.forEach((l, i) => {
     if (l.kind === 'ctx') return
     const changes = l.kind === 'del' ? lhs.get(l.oldNo ?? 0) : rhs.get(l.newNo ?? 0)
-    novel.set(i, changes && changes.length ? toRanges(l.text, changes) : null)
+    const ranges = changes && changes.length ? toRanges(l.text, changes) : []
+    novel.set(i, ranges.length ? ranges : null)
   })
   for (const [i, ranges] of novel) {
     if (base.state.get(i) === 'moved') {

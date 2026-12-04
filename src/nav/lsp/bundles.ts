@@ -47,6 +47,21 @@ async function download(url: string, onBytes: (n: number) => void): Promise<Uint
   return out
 }
 
+export async function bundlesCached(base: string, names: string[]): Promise<boolean> {
+  try {
+    const idx = await bundleIndex(base)
+    const cache = await openCache()
+    if (!cache) return false
+    for (const name of names) {
+      const entry = idx.bundles[name]
+      if (!entry || !(await cache.match(new URL(`bundle/${name}/${entry.sha256}`, base).href))) return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function fetchBundle(base: string, name: string, onProgress: (loaded: number, total: number) => void): Promise<Uint8Array> {
   const idx = await bundleIndex(base)
   const entry = idx.bundles[name]

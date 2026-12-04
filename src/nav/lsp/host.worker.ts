@@ -61,7 +61,7 @@ function loadBundle(vm: KernelHandle, sid: number, base: string, name: string, m
   let p = bundleLoads.get(key)
   if (!p) {
     p = (async () => {
-      const data = await fetchBundle(base, name, (loaded, total) => post({ t: 'progress', sid, progress: { stage: 'download', loaded, total } }))
+      const data = await fetchBundle(base, name, (loaded, total) => post({ t: 'progress', sid, progress: { stage: 'download', name, loaded, total } }))
       post({ t: 'progress', sid, progress: { stage: 'unpack' } })
       const tar = await gunzip(data)
       const m = await mountAt(vm, mount, true, false)
@@ -141,7 +141,7 @@ async function start(sid: number, spec: LspServerSpec, base: string) {
   const fresh = new Set<string>()
   for (const a of spec.archives ?? []) {
     const raw = a.bundle
-      ? await fetchBundle(base, a.bundle, (loaded, total) => post({ t: 'progress', sid, progress: { stage: 'download', loaded, total } }))
+      ? await fetchBundle(base, a.bundle, (loaded, total) => post({ t: 'progress', sid, progress: { stage: 'download', name: a.bundle, loaded, total } }))
       : a.data
     if (!raw) continue
     post({ t: 'progress', sid, progress: { stage: 'unpack' } })

@@ -1,5 +1,6 @@
 import type {
   ChangedFile,
+  EngineStatus,
   IndexProgress,
   InitParams,
   PeekResult,
@@ -21,13 +22,15 @@ export class NavClient {
   private pending = new Map<number, Pending>()
   private listeners = new Set<() => void>()
   progress: Partial<Record<Side, IndexProgress>> = {}
+  engines: Record<string, EngineStatus> = {}
 
   constructor() {
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'code-nav' })
     this.worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
       const msg = e.data
       if ('type' in msg) {
-        this.progress = { ...this.progress, [msg.progress.side]: msg.progress }
+        if (msg.type === 'engine') this.engines = { ...this.engines, [msg.status.id]: msg.status }
+        else this.progress = { ...this.progress, [msg.progress.side]: msg.progress }
         for (const l of this.listeners) l()
         return
       }
@@ -56,8 +59,13 @@ export class NavClient {
     return () => this.listeners.delete(fn)
   }
 
+  private initKey = ''
+
   init(params: InitParams) {
     this.progress = {}
+    const key = `${params.owner}/${params.repo}@${params.baseSha}..${params.headSha}`
+    if (key !== this.initKey) this.engines = {}
+    this.initKey = key
     return this.call<null>({ type: 'init', params })
   }
 

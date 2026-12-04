@@ -11,7 +11,9 @@ import {
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   FONT_SIZE_STEP,
+  NAV_STARTS,
   TAB_SIZES,
+  type NavStart,
   resetCodePrefs,
   setCodePrefs,
   useCodePrefs,
@@ -32,6 +34,14 @@ const THEMES: { id: Theme; label: string; icon: IconName }[] = [
   { id: 'light', label: 'Light', icon: 'sun' },
   { id: 'dark', label: 'Dark', icon: 'moon' },
 ]
+
+const NAV_START_LABEL: Record<NavStart, string> = { auto: 'Auto', always: 'Always', tap: 'On tap' }
+
+const NAV_START_HINT: Record<NavStart, string> = {
+  auto: 'Starts in the background when a PR opens. On mobile data or in data saver, only what is already downloaded starts. On low battery, it waits for your tap.',
+  always: 'Starts in the background when a PR opens, downloading what it needs on any network.',
+  tap: 'Starts only when you tap a symbol.',
+}
 
 const RESOURCES: { id: string; label: string }[] = [
   { id: 'core', label: 'REST API' },
@@ -73,7 +83,8 @@ function CodeSettings() {
     prefs.fontSize === DEFAULT_CODE_PREFS.fontSize &&
     prefs.wrap === DEFAULT_CODE_PREFS.wrap &&
     prefs.tabSize === DEFAULT_CODE_PREFS.tabSize &&
-    prefs.flip === DEFAULT_CODE_PREFS.flip
+    prefs.flip === DEFAULT_CODE_PREFS.flip &&
+    prefs.navStart === DEFAULT_CODE_PREFS.navStart
   return (
     <section>
       <div className="settings-heading-row">
@@ -158,6 +169,25 @@ function CodeSettings() {
                 onClick={() => setCodePrefs({ tabSize: t })}
               >
                 {t}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="settings-row settings-row-stack">
+          <span className="settings-row-label">
+            Precise navigation
+            <span className="settings-row-hint muted">{NAV_START_HINT[prefs.navStart]}</span>
+          </span>
+          <div className="settings-seg" role="radiogroup" aria-label="Start precise navigation">
+            {NAV_STARTS.map((m) => (
+              <button
+                key={m}
+                role="radio"
+                aria-checked={prefs.navStart === m}
+                className={`settings-seg-opt ${prefs.navStart === m ? 'is-active' : ''}`}
+                onClick={() => setCodePrefs({ navStart: m })}
+              >
+                {NAV_START_LABEL[m]}
               </button>
             ))}
           </div>

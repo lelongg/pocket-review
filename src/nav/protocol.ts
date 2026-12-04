@@ -124,6 +124,19 @@ export interface IndexProgress {
   error?: string
 }
 
+export type WarmMode = 'full' | 'cached' | 'off'
+
+export type EngineState = 'download' | 'starting' | 'indexing' | 'ready' | 'failed'
+
+export interface EngineStatus {
+  id: string
+  label: string
+  langs: LangId[]
+  state: EngineState
+  loaded?: number
+  total?: number
+}
+
 export interface InitParams {
   token: string | null
   owner: string
@@ -131,6 +144,7 @@ export interface InitParams {
   headSha: string
   baseSha: string
   changed: ChangedFile[]
+  warm?: WarmMode
 }
 
 export type WorkerRequest =
@@ -145,3 +159,4 @@ export type WorkerResponse =
   | { id: number; ok: true; result: unknown }
   | { id: number; ok: false; error: string }
   | { type: 'progress'; progress: IndexProgress }
+  | { type: 'engine'; status: EngineStatus }

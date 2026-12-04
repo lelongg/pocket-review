@@ -1,6 +1,6 @@
 import { isIndexable, langForPath, sharedPrefixDepth } from '../engine/paths.ts'
 import type { NavProvider, ProviderHost } from '../engine/provider.ts'
-import type { InitParams, LangId, Loc, PeekResult, RefTarget, References, Resolution, Side, TapRequest } from '../protocol.ts'
+import type { ChangedFile, InitParams, WarmMode, LangId, Loc, PeekResult, RefTarget, References, Resolution, Side, TapRequest } from '../protocol.ts'
 import type { TsDefinition, TsReferences, TsRequest, TsResponse, TsScope } from './messages.ts'
 import type { NpmEndpoints } from './npm.ts'
 
@@ -26,6 +26,7 @@ export function typescriptProvider(host: ProviderHost, opts: TypescriptProviderO
   let warmed = false
   let changed = new Set<string>()
   let warmTimer: ReturnType<typeof setTimeout> | undefined
+  let warmedFor = ''
   const trees = new Set<Side>()
   const pending = new Map<number, (v: unknown) => void>()
 
@@ -119,9 +120,17 @@ export function typescriptProvider(host: ProviderHost, opts: TypescriptProviderO
       trees.clear()
       if (worker) send({ type: 'reset', endpoints: opts.endpoints }, 0)
       clearTimeout(warmTimer)
-      const first = params.changed.find((f) => f.status !== 'removed' && LANGS.has(langForPath(f.filename)!) && isIndexable(f.filename, 0))
+      warmTimer = undefined
+      warmedFor = ''
+    },
+
+    warm(_mode: WarmMode, list: ChangedFile[]) {
+      changed = new Set(list.map((f) => f.filename))
+      const first = list.find((f) => f.status !== 'removed' && LANGS.has(langForPath(f.filename)!) && isIndexable(f.filename, 0))
       const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-      if (!first || saveData || crashes >= MAX_CRASHES) return
+      if (!first || saveData || crashes >= MAX_CRASHES || warmedFor === first.filename) return
+      warmedFor = first.filename
+      clearTimeout(warmTimer)
       warmTimer = setTimeout(() => {
         prepare('RIGHT', first.filename)
           .then((ok) => ok && send({ type: 'warm', side: 'RIGHT', path: first.filename, line: 1, column: 0, word: '' }, 0))

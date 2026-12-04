@@ -321,8 +321,18 @@
   font-size: 12px;
 }
 
-.nav-progress {
+.nav-status {
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-status:empty {
+  display: none;
+}
+
+.nav-progress {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -344,4 +354,18 @@
   height: 100%;
   background: var(--accent);
   transition: width 0.3s;
+}
+
+.nav-progress-bar.is-busy > span {
+  width: 30%;
+  animation: nav-busy 1.4s ease-in-out infinite;
+}
+
+@keyframes nav-busy {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
 }

@@ -8,6 +8,7 @@ import type { CodeTap, NavContext } from './index'
 import { NavSheet, type NavActions, type NavView } from './NavSheet'
 import type { ChangedFile, IndexProgress, Loc, Side, TapRequest } from './protocol'
 import { navigable } from './words'
+import { codeSource, type CodeSource } from '../screens/files/codeSource'
 
 let clientPromise: Promise<NavClient> | null = null
 
@@ -118,30 +119,50 @@ export function useNav(ctx: NavContext) {
     [runResolve],
   )
 
-  const onCodeTap = useCallback(
-    (tap: CodeTap): boolean => {
+  const tapAt = useCallback(
+    (tap: CodeTap, reset: boolean): boolean => {
       let { word, column } = tap
       if (word.startsWith('$') && word.length > 1) {
         word = word.slice(1)
         column += 1
       }
       if (!navigable(tap.path, word)) return false
-      pushTap({ path: tap.path, side: tap.side, line: tap.line, column, word }, true)
+      pushTap({ path: tap.path, side: tap.side, line: tap.line, column, word }, reset)
       return true
     },
     [pushTap],
   )
 
-  const loadPeek = useCallback(
-    (key: number, side: Side, path: string, line: number, before: number, after: number) => {
-      loadClient()
-        .then((c) => c.peek(side, path, line, before, after))
-        .then(
-          (data) => update(key, { data, error: undefined }),
-          (e: Error) => update(key, { error: e.message }),
-        )
+  const onCodeTap = useCallback((tap: CodeTap) => tapAt(tap, true), [tapAt])
+
+  const sources = useRef(new Map<string, Promise<CodeSource>>())
+  const source = useCallback(
+    (side: Side, path: string): Promise<CodeSource> => {
+      const scope = `${prRef.owner}/${prRef.repo}@${side === 'LEFT' ? baseSha : headSha}`
+      const id = `${scope}:${path}`
+      const cache = sources.current
+      let p = cache.get(id)
+      if (!p) {
+        p = loadClient()
+          .then((c) => c.peek(side, path, 1, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER))
+          .then((r) => codeSource(scope, path, r.lines.join('\n')))
+        cache.set(id, p)
+        p.catch(() => cache.delete(id))
+        while (cache.size > 60) cache.delete(cache.keys().next().value!)
+      }
+      return p
     },
-    [update],
+    [prRef.owner, prRef.repo, headSha, baseSha],
+  )
+
+  const loadPeek = useCallback(
+    (key: number, side: Side, path: string) => {
+      source(side, path).then(
+        (src) => update(key, { src, error: undefined }),
+        (e: Error) => update(key, { error: e.message }),
+      )
+    },
+    [update, source],
   )
 
   const goTo = useCallback(
@@ -170,32 +191,25 @@ export function useNav(ctx: NavContext) {
         const key = ++keyRef.current
         setStack((s) => [
           ...s,
-          { kind: 'peek', key, side: loc.side, path: loc.path, line: loc.line, column: loc.column, endColumn: loc.endColumn, before: 12, after: 28 },
+          { kind: 'peek', key, side: loc.side, path: loc.path, line: loc.line, column: loc.column, endColumn: loc.endColumn },
         ])
-        loadPeek(key, loc.side, loc.path, loc.line, 12, 28)
+        loadPeek(key, loc.side, loc.path)
       },
       goTo,
-      tap: (tap) => {
-        if (navigable(tap.path, tap.word)) pushTap(tap, false)
-      },
+      tap: (tap) => tapAt(tap, false),
+      source,
       back: () => setStack((s) => s.slice(0, -1)),
       close: () => {
         setOpen(false)
         setStack([])
       },
       setTab: (key, tab) => update(key, { tab }),
-      more: (view, dir) => {
-        const before = dir === 'up' ? view.before + 40 : view.before
-        const after = dir === 'down' ? view.after + 60 : view.after
-        update(view.key, { before, after })
-        loadPeek(view.key, view.side, view.path, view.line, before, after)
-      },
       retry: (view) => {
         update(view.key, { error: undefined, res: undefined })
         runResolve(view.key, view.tap)
       },
     }),
-    [prPaths, goTo, loadPeek, pushTap, update, runResolve],
+    [prPaths, goTo, loadPeek, tapAt, source, update, runResolve],
   )
 
   const top = stack[stack.length - 1]

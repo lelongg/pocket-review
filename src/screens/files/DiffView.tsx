@@ -12,7 +12,8 @@ import type { FoldSource } from './fold/engine'
 import { covers, Folding, linePositions, primaryLine, type Primary } from './fold/layout'
 import type { FoldRange } from './fold/ranges'
 import { insertSuggestion, rangeLabel } from './format'
-import { ChatIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, FoldChevron, SuggestIcon } from './icons'
+import { ChatIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, SuggestIcon } from './icons'
+import { FoldCell, type FoldMark } from './fold/FoldCell'
 import { threadsForFile, type Thread } from './model'
 import { computeGaps, lineKeys, lineNumber, lineSide, parsePatch, type DiffLine, type Gap } from './patch'
 import type { LineState, Range } from './semdiff/engine'
@@ -55,27 +56,6 @@ export interface FoldState {
   path: string
   available: boolean
   folded: boolean
-}
-
-type FoldMark = { at: number; folded: boolean } | null
-
-function FoldCell({ mark, onFold }: { mark: FoldMark | undefined; onFold: (at: number) => void }) {
-  if (mark === undefined) return null
-  return (
-    <span className="dl-fold">
-      {mark && (
-        <button
-          type="button"
-          className={`dl-fold-btn${mark.folded ? ' folded' : ''}`}
-          onClick={() => onFold(mark.at)}
-          aria-expanded={!mark.folded}
-          aria-label={mark.folded ? `Unfold block at line ${mark.at}` : `Fold block at line ${mark.at}`}
-        >
-          <FoldChevron size={14} />
-        </button>
-      )}
-    </span>
-  )
 }
 
 const DiffRow = memo(function DiffRow({
@@ -744,7 +724,7 @@ export function DiffView({
   const truncated = parsed.lines.length > limit
 
   return (
-    <div ref={rootRef} className={`diff ${wrap ? 'diff-wrap' : 'diff-nowrap'}${flip ? ' diff-flip' : ''}${ranges?.length ? ' diff-folds' : ''}`} style={{ ['--num-w' as string]: `${String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length}ch` }}>
+    <div ref={rootRef} className={`diff code-hl ${wrap ? 'diff-wrap' : 'diff-nowrap'}${flip ? ' diff-flip' : ''}${ranges?.length ? ' diff-folds' : ''}`} style={{ ['--num-w' as string]: `${String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length}ch` }}>
       <div className="diff-scroll">
         <div className="diff-inner">
           {parsed.hunks.map((h, hi2) => {

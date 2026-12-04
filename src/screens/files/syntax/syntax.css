@@ -1,4 +1,4 @@
-.diff {
+.code-hl {
   --sx-at: #0550ae;
   --sx-co: #0550ae;
   --sx-cb: #0550ae;
@@ -62,7 +62,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .diff {
+  :root:not([data-theme='light']) .code-hl {
     --sx-at: #79c0ff;
     --sx-co: #79c0ff;
     --sx-cb: #79c0ff;
@@ -126,7 +126,7 @@
   }
 }
 
-:root[data-theme='dark'] .diff {
+:root[data-theme='dark'] .code-hl {
   --sx-at: #79c0ff;
   --sx-co: #79c0ff;
   --sx-cb: #79c0ff;
@@ -188,85 +188,85 @@
   --sx-dr: #ff7b72;
   --sx-rx: #a5d6ff;
 }
-.diff a-at { color: var(--sx-at); }
-.diff a-co { color: var(--sx-co); }
-.diff a-cb { color: var(--sx-cb); }
-.diff a-fb { color: var(--sx-fb); }
-.diff a-f { color: var(--sx-f); }
-.diff a-fm { color: var(--sx-fm); }
-.diff a-k { color: var(--sx-k); }
-.diff a-kc { color: var(--sx-kc); }
-.diff a-ko { color: var(--sx-ko); }
-.diff a-kd { color: var(--sx-kd); }
-.diff a-ke { color: var(--sx-ke); }
-.diff a-kf { color: var(--sx-kf); }
-.diff a-ki { color: var(--sx-ki); }
-.diff a-kp { color: var(--sx-kp); }
-.diff a-kr { color: var(--sx-kr); }
-.diff a-kt { color: var(--sx-kt); }
-.diff a-ky { color: var(--sx-ky); }
-.diff a-o { color: var(--sx-o); }
-.diff a-pr { color: var(--sx-pr); }
-.diff a-p { color: var(--sx-p); }
-.diff a-pb { color: var(--sx-pb); }
-.diff a-pd { color: var(--sx-pd); }
-.diff a-ps { color: var(--sx-ps); }
-.diff a-s { color: var(--sx-s); }
-.diff a-ss { color: var(--sx-ss); }
-.diff a-tg { color: var(--sx-tg); }
-.diff a-td { color: var(--sx-td); }
-.diff a-te { color: var(--sx-te); }
-.diff a-t { color: var(--sx-t); }
-.diff a-tb { color: var(--sx-tb); }
-.diff a-tq { color: var(--sx-tq); }
-.diff a-v { color: var(--sx-v); }
-.diff a-vb { color: var(--sx-vb); }
-.diff a-vp { color: var(--sx-vp); }
-.diff a-c { color: var(--sx-c); }
-.diff a-cd { color: var(--sx-cd); }
-.diff a-m { color: var(--sx-m); }
-.diff a-l { color: var(--sx-l); }
-.diff a-n { color: var(--sx-n); }
-.diff a-tl { color: var(--sx-tl); }
-.diff a-tu { color: var(--sx-tu); }
-.diff a-tr { color: var(--sx-tr); }
-.diff a-se { color: var(--sx-se); }
-.diff a-tt { color: var(--sx-tt); }
-.diff a-sp { color: var(--sx-sp); }
-.diff a-in { color: var(--sx-in); }
-.diff a-sc { color: var(--sx-sc); }
-.diff a-rp { color: var(--sx-rp); }
-.diff a-cn { color: var(--sx-cn); }
-.diff a-ex { color: var(--sx-ex); }
-.diff a-pp { color: var(--sx-pp); }
-.diff a-ch { color: var(--sx-ch); }
-.diff a-cs { color: var(--sx-cs); }
-.diff a-vm { color: var(--sx-vm); }
-.diff a-fd { color: var(--sx-fd); }
-.diff a-tf { color: var(--sx-tf); }
-.diff a-fc { color: var(--sx-fc); }
-.diff a-km { color: var(--sx-km); }
-.diff a-dr { color: var(--sx-dr); }
-.diff a-rx { color: var(--sx-rx); }
-.diff a-em { font-style: italic; }
-.diff a-st { font-weight: bold; }
-.diff a-tt { font-weight: bold; }
-.diff a-tu { text-decoration-line: underline; }
-.diff a-tx { text-decoration-line: line-through; }
+.code-hl a-at { color: var(--sx-at); }
+.code-hl a-co { color: var(--sx-co); }
+.code-hl a-cb { color: var(--sx-cb); }
+.code-hl a-fb { color: var(--sx-fb); }
+.code-hl a-f { color: var(--sx-f); }
+.code-hl a-fm { color: var(--sx-fm); }
+.code-hl a-k { color: var(--sx-k); }
+.code-hl a-kc { color: var(--sx-kc); }
+.code-hl a-ko { color: var(--sx-ko); }
+.code-hl a-kd { color: var(--sx-kd); }
+.code-hl a-ke { color: var(--sx-ke); }
+.code-hl a-kf { color: var(--sx-kf); }
+.code-hl a-ki { color: var(--sx-ki); }
+.code-hl a-kp { color: var(--sx-kp); }
+.code-hl a-kr { color: var(--sx-kr); }
+.code-hl a-kt { color: var(--sx-kt); }
+.code-hl a-ky { color: var(--sx-ky); }
+.code-hl a-o { color: var(--sx-o); }
+.code-hl a-pr { color: var(--sx-pr); }
+.code-hl a-p { color: var(--sx-p); }
+.code-hl a-pb { color: var(--sx-pb); }
+.code-hl a-pd { color: var(--sx-pd); }
+.code-hl a-ps { color: var(--sx-ps); }
+.code-hl a-s { color: var(--sx-s); }
+.code-hl a-ss { color: var(--sx-ss); }
+.code-hl a-tg { color: var(--sx-tg); }
+.code-hl a-td { color: var(--sx-td); }
+.code-hl a-te { color: var(--sx-te); }
+.code-hl a-t { color: var(--sx-t); }
+.code-hl a-tb { color: var(--sx-tb); }
+.code-hl a-tq { color: var(--sx-tq); }
+.code-hl a-v { color: var(--sx-v); }
+.code-hl a-vb { color: var(--sx-vb); }
+.code-hl a-vp { color: var(--sx-vp); }
+.code-hl a-c { color: var(--sx-c); }
+.code-hl a-cd { color: var(--sx-cd); }
+.code-hl a-m { color: var(--sx-m); }
+.code-hl a-l { color: var(--sx-l); }
+.code-hl a-n { color: var(--sx-n); }
+.code-hl a-tl { color: var(--sx-tl); }
+.code-hl a-tu { color: var(--sx-tu); }
+.code-hl a-tr { color: var(--sx-tr); }
+.code-hl a-se { color: var(--sx-se); }
+.code-hl a-tt { color: var(--sx-tt); }
+.code-hl a-sp { color: var(--sx-sp); }
+.code-hl a-in { color: var(--sx-in); }
+.code-hl a-sc { color: var(--sx-sc); }
+.code-hl a-rp { color: var(--sx-rp); }
+.code-hl a-cn { color: var(--sx-cn); }
+.code-hl a-ex { color: var(--sx-ex); }
+.code-hl a-pp { color: var(--sx-pp); }
+.code-hl a-ch { color: var(--sx-ch); }
+.code-hl a-cs { color: var(--sx-cs); }
+.code-hl a-vm { color: var(--sx-vm); }
+.code-hl a-fd { color: var(--sx-fd); }
+.code-hl a-tf { color: var(--sx-tf); }
+.code-hl a-fc { color: var(--sx-fc); }
+.code-hl a-km { color: var(--sx-km); }
+.code-hl a-dr { color: var(--sx-dr); }
+.code-hl a-rx { color: var(--sx-rx); }
+.code-hl a-em { font-style: italic; }
+.code-hl a-st { font-weight: bold; }
+.code-hl a-tt { font-weight: bold; }
+.code-hl a-tu { text-decoration-line: underline; }
+.code-hl a-tx { text-decoration-line: line-through; }
 
-.diff .hljs-keyword,
-.diff .hljs-built_in { color: var(--sx-k); }
-.diff .hljs-string { color: var(--sx-s); }
-.diff .hljs-number,
-.diff .hljs-literal,
-.diff .hljs-variable,
-.diff .hljs-template-variable { color: var(--sx-co); }
-.diff .hljs-comment { color: var(--sx-c); }
-.diff .hljs-meta,
-.diff .hljs-title { color: var(--sx-f); }
-.diff .hljs-subst,
-.diff .hljs-params { color: inherit; }
-.diff .hljs-operator { color: var(--sx-o); }
+.code-hl .hljs-keyword,
+.code-hl .hljs-built_in { color: var(--sx-k); }
+.code-hl .hljs-string { color: var(--sx-s); }
+.code-hl .hljs-number,
+.code-hl .hljs-literal,
+.code-hl .hljs-variable,
+.code-hl .hljs-template-variable { color: var(--sx-co); }
+.code-hl .hljs-comment { color: var(--sx-c); }
+.code-hl .hljs-meta,
+.code-hl .hljs-title { color: var(--sx-f); }
+.code-hl .hljs-subst,
+.code-hl .hljs-params { color: inherit; }
+.code-hl .hljs-operator { color: var(--sx-o); }
 
 ::highlight(code-tap) {
   background-color: color-mix(in srgb, var(--accent) 30%, transparent);

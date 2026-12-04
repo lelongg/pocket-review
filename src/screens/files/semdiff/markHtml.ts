@@ -2,13 +2,13 @@ import type { Range } from './engine'
 
 const PART_RE = /<\/?[a-zA-Z][^>]*>|&[#\w]+;|[^<&]+|[<&]/g
 
-export function markHtml(html: string, ranges: Range[]): string {
+export function markHtml(html: string, ranges: Range[], cls = 'dx'): string {
   if (!ranges.length) return html
   let out = ''
   let pos = 0
   let r = 0
   let open = false
-  const openMark = '<mark class="dx">'
+  const openMark = `<mark class="${cls}">`
   const sync = () => {
     while (r < ranges.length && pos >= ranges[r][1]) r++
     const inside = r < ranges.length && pos >= ranges[r][0]
@@ -41,6 +41,28 @@ export function markHtml(html: string, ranges: Range[]): string {
     }
   }
   if (open) out += '</mark>'
+  return out
+}
+
+export function dropHtml(html: string, count: number): string {
+  if (count <= 0) return html
+  let out = ''
+  let left = count
+  for (const m of html.matchAll(PART_RE)) {
+    const part = m[0]
+    if (left <= 0 || (part[0] === '<' && part.length > 1)) {
+      out += part
+      continue
+    }
+    if (part[0] === '&' && part.length > 1) {
+      left--
+      continue
+    }
+    const chars = [...part]
+    let k = 0
+    while (k < chars.length && left > 0) left -= chars[k++].length
+    out += chars.slice(k).join('').replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))
+  }
   return out
 }
 

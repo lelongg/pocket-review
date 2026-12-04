@@ -1,0 +1,39 @@
+.cv {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cv-code {
+  border: 1px solid var(--border-muted);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.cv-code .dl-num {
+  cursor: default;
+}
+
+.cv-code .dl-num > span:last-child {
+  padding-right: 10px;
+}
+
+.dl.dl-target {
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+}
+
+.dl.dl-target .dl-num,
+.dl.dl-target .dl-fold {
+  background: color-mix(in srgb, var(--accent) 24%, var(--bg));
+  color: var(--fg);
+}
+
+.cv-more {
+  min-height: var(--tap);
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 13px;
+  cursor: pointer;
+}

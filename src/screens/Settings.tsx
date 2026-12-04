@@ -48,7 +48,7 @@ const PREVIEW: { kind: 'ctx' | 'add' | 'del'; o?: number; n?: number; text: stri
 
 function CodePreview({ wrap }: { wrap: boolean }) {
   return (
-    <div className={`diff ${wrap ? 'diff-wrap' : 'diff-nowrap'} settings-preview`} style={{ ['--num-w' as string]: '2ch' }} aria-hidden="true">
+    <div className={`diff code-hl ${wrap ? 'diff-wrap' : 'diff-nowrap'} settings-preview`} style={{ ['--num-w' as string]: '2ch' }} aria-hidden="true">
       <div className="diff-scroll">
         <div className="diff-inner">
           {PREVIEW.map((l, i) => (

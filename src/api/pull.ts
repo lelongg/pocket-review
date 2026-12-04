@@ -75,10 +75,13 @@ function base(ref: PrRef) {
   return `/repos/${ref.owner}/${ref.repo}`
 }
 
+export function pullQuery(ref: PrRef) {
+  return { queryKey: pullKey(ref), queryFn: () => rest<FullPull>(`${base(ref)}/pulls/${ref.number}`) }
+}
+
 export function usePull(ref: PrRef) {
   return useQuery({
-    queryKey: pullKey(ref),
-    queryFn: () => rest<FullPull>(`${base(ref)}/pulls/${ref.number}`),
+    ...pullQuery(ref),
     refetchInterval: (q) => {
       const d = q.state.data
       if (d && d.state === 'open' && (d.mergeable === null || d.mergeable_state === 'unknown') && q.state.dataUpdateCount < 6) return 3000
@@ -96,11 +99,12 @@ export function useRepo(owner: string, repo: string, enabled = true) {
   })
 }
 
+export function reviewsQuery(ref: PrRef) {
+  return { queryKey: pullKey(ref, 'review-list'), queryFn: () => restAll<Review>(`${base(ref)}/pulls/${ref.number}/reviews`, 3) }
+}
+
 export function useReviews(ref: PrRef) {
-  return useQuery({
-    queryKey: pullKey(ref, 'review-list'),
-    queryFn: () => restAll<Review>(`${base(ref)}/pulls/${ref.number}/reviews`, 3),
-  })
+  return useQuery(reviewsQuery(ref))
 }
 
 export function useCommits(ref: PrRef) {
@@ -110,11 +114,12 @@ export function useCommits(ref: PrRef) {
   })
 }
 
+export function issueCommentsQuery(ref: PrRef) {
+  return { queryKey: pullKey(ref, 'issue-comments'), queryFn: () => restAll<IssueComment>(`${base(ref)}/issues/${ref.number}/comments`, 5) }
+}
+
 export function useIssueComments(ref: PrRef) {
-  return useQuery({
-    queryKey: pullKey(ref, 'issue-comments'),
-    queryFn: () => restAll<IssueComment>(`${base(ref)}/issues/${ref.number}/comments`, 5),
-  })
+  return useQuery(issueCommentsQuery(ref))
 }
 
 interface RunsResponse {
@@ -211,8 +216,8 @@ const THREADS_QUERY = `query Threads($owner: String!, $repo: String!, $number: I
   }
 }`
 
-export function useReviewThreads(ref: PrRef) {
-  return useQuery({
+export function reviewThreadsQuery(ref: PrRef) {
+  return {
     queryKey: pullKey(ref, 'review-threads'),
     queryFn: async () => {
       const data = await graphql<{ repository: { pullRequest: { reviewThreads: { nodes: ReviewThread[] } } | null } }>(
@@ -221,7 +226,11 @@ export function useReviewThreads(ref: PrRef) {
       )
       return data.repository.pullRequest?.reviewThreads.nodes ?? []
     },
-  })
+  }
+}
+
+export function useReviewThreads(ref: PrRef) {
+  return useQuery(reviewThreadsQuery(ref))
 }
 
 export function mergePull(ref: PrRef, body: { merge_method: string; commit_title?: string; commit_message?: string; sha: string }) {

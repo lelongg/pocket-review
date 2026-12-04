@@ -43,7 +43,7 @@ function contentKey(src: FileSource) {
   return ['blob', owner, repo, src.sha, src.path]
 }
 
-function contentOptions(src: FileSource) {
+export function contentOptions(src: FileSource) {
   return {
     queryKey: contentKey(src),
     queryFn: () => fetchContent(src),

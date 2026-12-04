@@ -18,6 +18,8 @@
   --add-num: #aceebb;
   --del-bg: #ffebe9;
   --del-num: #ffcecb;
+  --mod-bg: #fff8c5;
+  --mod-num: #f5e08f;
   --hunk-bg: #ddf4ff;
   --shadow: 0 8px 24px rgba(31, 35, 40, 0.15);
   --radius: 12px;
@@ -48,6 +50,10 @@
     --add-num: rgba(63, 185, 80, 0.3);
     --del-bg: rgba(248, 81, 73, 0.1);
     --del-num: rgba(248, 81, 73, 0.3);
+  --mod-bg: rgba(210, 153, 34, 0.15);
+  --mod-num: rgba(210, 153, 34, 0.32);
+    --mod-bg: rgba(210, 153, 34, 0.15);
+    --mod-num: rgba(210, 153, 34, 0.32);
     --hunk-bg: rgba(56, 139, 253, 0.1);
     --shadow: 0 8px 24px rgba(1, 4, 9, 0.75);
   }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { SECTIONS, useInbox, type SectionId } from '../api/inbox'
 import { useViewer } from '../api/viewer'
+import { usePrefetchPulls } from '../offline/prefetch'
 import { Avatar } from '../components/Avatar'
 import { ErrorBox } from '../components/ErrorBox'
 import { Icon } from '../components/Icon'
@@ -47,6 +48,7 @@ export function Inbox() {
   }
 
   const data = inbox.data?.[section]
+  usePrefetchPulls(inbox.data?.review.pulls)
 
   return (
     <div className="inbox">

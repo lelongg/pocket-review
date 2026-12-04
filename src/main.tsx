@@ -8,6 +8,7 @@ import { completeOAuth } from './api/oauth'
 import { applyCodePrefs } from './lib/codePrefs'
 import { applyTheme, getTheme } from './lib/theme'
 import { startNetworkTracking } from './offline/network'
+import { startOutbox } from './offline/outbox'
 import { persister, startPersistence } from './offline/persist'
 import './index.css'
 
@@ -44,6 +45,7 @@ await completeOAuth()
 
 startNetworkTracking()
 startPersistence(queryClient, getToken())
+startOutbox(queryClient)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

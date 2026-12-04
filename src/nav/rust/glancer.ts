@@ -1,0 +1,466 @@
+import type { NavProvider, ProviderHost } from '../engine/provider.ts'
+import { lspPack, lspSupported, startLspServer, type LspConnection } from '../lsp/index.ts'
+import { planWorkspace } from './cargo.ts'
+import type { ChangedFile, InitParams, LangId, Loc, PeekResult, RefGroup, RefTarget, References, Resolution, Side, SymbolKind, TapRequest } from '../protocol.ts'
+
+export interface GlancerDeps {
+  host: ProviderHost
+  log?(msg: string): void
+}
+
+interface Session {
+  key: string
+  root: string
+  conn: LspConnection
+  ready: Promise<boolean>
+  isReady: boolean
+  opened: Set<string>
+}
+
+type LspPosition = { line: number; character: number }
+type LspRange = { start: LspPosition; end: LspPosition }
+type LspLocation = { uri: string; range: LspRange } | { targetUri: string; targetSelectionRange: LspRange; targetRange: LspRange }
+
+const WORK = '/rg/work/'
+const SYSROOT = '/sysroot/lib/rustlib/src/rust/library/'
+const DEPS = '/rg/deps/'
+const INDEX_CACHE = 'rust-project-index'
+const CRATE_CACHE = 'crates'
+const FIRST_WAIT_MS = 1500
+const READY_TIMEOUT_MS = 300000
+const MAX_SOURCES = 4000
+
+export function guestToPath(guest: string, root = ''): string {
+  if (guest.startsWith(WORK)) return (root ? root + '/' : '') + guest.slice(WORK.length)
+  if (guest.startsWith(SYSROOT)) return '@std/' + guest.slice(SYSROOT.length)
+  if (guest.startsWith(DEPS)) return '@crates/' + guest.slice(DEPS.length)
+  return '@guest' + guest
+}
+
+export function pathToGuest(path: string, root = ''): string {
+  if (path.startsWith('@std/')) return SYSROOT + path.slice(5)
+  if (path.startsWith('@crates/')) return DEPS + path.slice(8)
+  if (path.startsWith('@guest/')) return path.slice(6)
+  return WORK + (root && path.startsWith(root + '/') ? path.slice(root.length + 1) : path)
+}
+
+async function gzip(data: Uint8Array): Promise<ArrayBuffer> {
+  return new Response(new Blob([data as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()
+}
+
+async function openCache(name: string): Promise<Cache | null> {
+  try {
+    return await caches.open(name)
+  } catch {
+    return null
+  }
+}
+
+async function fetchCrate(name: string, version: string): Promise<Uint8Array> {
+  const url = `https://static.crates.io/crates/${name}/${name}-${version}.crate`
+  const cache = await openCache(CRATE_CACHE)
+  const hit = await cache?.match(url)
+  if (hit) return new Uint8Array(await hit.arrayBuffer())
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`${name} ${version}: HTTP ${res.status}`)
+  const data = new Uint8Array(await res.arrayBuffer())
+  await cache?.put(url, new Response(data.slice() as BlobPart)).catch(() => undefined)
+  return data
+}
+
+async function pool<T>(items: T[], n: number, fn: (item: T) => Promise<void>) {
+  let i = 0
+  await Promise.all(
+    Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) await fn(items[i++])
+    }),
+  )
+}
+
+const isExternal = (path: string) => path.startsWith('@')
+
+function uriToGuest(uri: string): string {
+  return decodeURIComponent(uri.replace(/^file:\/\//, ''))
+}
+
+function guestUri(guest: string): string {
+  return 'file://' + guest.split('/').map(encodeURIComponent).join('/')
+}
+
+const DECL_KIND: Record<string, SymbolKind> = {
+  fn: 'function',
+  struct: 'struct',
+  enum: 'enum',
+  union: 'struct',
+  trait: 'trait',
+  type: 'type',
+  const: 'const',
+  static: 'static',
+  mod: 'module',
+  'macro_rules!': 'macro',
+  crate: 'module',
+}
+
+function kindFromLine(text: string, col: number, name: string): SymbolKind {
+  const before = text.slice(0, col)
+  const decl = /(fn|struct|enum|union|trait|type|const|static|mod|macro_rules!|crate)\s+$/.exec(before)
+  if (decl) return decl[1] === 'fn' && /^\s/.test(text) ? 'method' : DECL_KIND[decl[1]]
+  if (/\b(let|mut|ref)\s+$/.test(before) || /\|\s*$/.test(before)) return 'variable'
+  const after = text.slice(col + name.length)
+  if (/^\s*:(?!:)/.test(after)) return /^\s*(pub(\([^)]*\))?\s+)?$/.test(before) ? 'field' : 'parameter'
+  if (/^[A-Z]/.test(name)) return 'variant'
+  return 'variable'
+}
+
+function hoverText(h: unknown): { signature: string; docs?: string } | undefined {
+  const c = (h as { contents?: unknown } | null)?.contents
+  let md = ''
+  if (typeof c === 'string') md = c
+  else if (Array.isArray(c)) md = c.map((x) => (typeof x === 'string' ? x : (x as { value: string }).value)).join('\n\n')
+  else if (c && typeof c === 'object') md = (c as { value: string }).value ?? ''
+  if (!md.trim()) return undefined
+  const fence = /```\w*\n([\s\S]*?)```/.exec(md)
+  if (!fence) return { signature: md.trim().split('\n')[0], docs: md.trim().split('\n').slice(1).join('\n').trim() || undefined }
+  const signature = fence[1].trim()
+  const docs = (md.slice(0, fence.index) + md.slice(fence.index + fence[0].length)).replace(/^\s*---\s*$/gm, '').trim()
+  return { signature, docs: docs || undefined }
+}
+
+export class GlancerProvider implements NavProvider {
+  id = 'rust-glancer'
+  private deps: GlancerDeps
+  private owner = ''
+  private repo = ''
+  private headSha = ''
+  private changed: ChangedFile[] = []
+  private session: Promise<Session | null> | null = null
+  private sessionKey = ''
+  private current: Session | null = null
+  private disabled = new Set<string>()
+  private texts = new Map<string, string>()
+
+  constructor(deps: GlancerDeps) {
+    this.deps = deps
+  }
+
+  handles(lang: LangId): boolean {
+    return lang === 'rust'
+  }
+
+  init(p: InitParams) {
+    this.changed = p.changed
+    if (p.owner === this.owner && p.repo === this.repo && p.headSha === this.headSha) return
+    this.owner = p.owner
+    this.repo = p.repo
+    this.headSha = p.headSha
+    this.texts.clear()
+    const old = this.session
+    this.session = null
+    this.sessionKey = ''
+    this.current = null
+    void old?.then((s) => s?.conn.dispose())
+  }
+
+  private log(msg: string) {
+    this.deps.log?.(`[rust-glancer] ${msg}`)
+  }
+
+  private async waitForTree(): Promise<string[]> {
+    const side = this.deps.host.side('RIGHT')
+    for (let i = 0; i < 120; i++) {
+      const paths = side.paths()
+      if (paths.length) return paths
+      await new Promise((r) => setTimeout(r, 250))
+    }
+    return []
+  }
+
+  private rootFor(paths: string[], file: string): string | null {
+    const set = new Set(paths)
+    const parts = file.split('/')
+    for (let i = 0; i < parts.length; i++) {
+      const dir = parts.slice(0, i).join('/')
+      if (set.has(dir ? `${dir}/Cargo.toml` : 'Cargo.toml')) return dir
+    }
+    return null
+  }
+
+  private indexKey(root: string) {
+    return `https://pocket-review.invalid/${INDEX_CACHE}/${this.owner}/${this.repo}/${root || '.'}`
+  }
+
+  private async saveIndex(session: Session) {
+    if (this.current !== session) return
+    try {
+      const tar = await lspPack('/rg/work/target')
+      if (!tar || tar.length < 1024) return
+      const cache = await openCache(INDEX_CACHE)
+      if (!cache) return
+      const keys = await cache.keys()
+      const key = this.indexKey(session.root)
+      for (const k of keys.filter((k) => k.url !== key).slice(0, Math.max(0, keys.length - 4))) await cache.delete(k)
+      await cache.put(key, new Response(await gzip(tar)))
+    } catch (e) {
+      this.log(`index not saved: ${e instanceof Error ? e.message : e}`)
+    }
+  }
+
+  private async start(root: string, key: string, paths: string[], file: string): Promise<Session | null> {
+    if (!(await lspSupported())) {
+      this.disabled.add(key)
+      return null
+    }
+    const side = this.deps.host.side('RIGHT')
+    const t0 = Date.now()
+    const plan = await planWorkspace({ root, paths, read: (p) => side.source(p).catch(() => null), fetchCrate })
+    if (plan.missing.length) this.log(`unavailable crates: ${plan.missing.join(', ')}`)
+    const prefix = root ? root + '/' : ''
+    const sources = paths.filter((p) => p.startsWith(prefix) && (p.endsWith('.rs') || p.endsWith('/Cargo.toml') || p === prefix + 'Cargo.toml') && !/(^|\/)target\//.test(p.slice(prefix.length))).slice(0, MAX_SOURCES)
+    const writes: Record<string, string | Uint8Array> = { ...plan.writes, '/rg/meta/cargo-metadata.json': JSON.stringify(plan.metadata) }
+    await pool(sources, 8, async (p) => {
+      const text = await side.source(p).catch(() => null)
+      if (text !== null) writes[WORK + p.slice(prefix.length)] = text
+    })
+    this.log(`workspace ready in ${Date.now() - t0} ms: ${sources.length} files, ${Object.keys(plan.writes).length} dependency files`)
+    if (this.sessionKey !== key) return null
+    const cached = await (await openCache(INDEX_CACHE))?.match(this.indexKey(root))
+    const conn = await startLspServer({
+      id: 'rust-glancer',
+      bundles: [
+        { name: 'rust-glancer', mount: '/opt/rust-glancer' },
+        { name: 'rust-std', mount: '/sysroot' },
+      ],
+      cmd: '/opt/rust-glancer/bin/rust-glancer',
+      args: ['lsp'],
+      cwd: '/rg/work',
+      env: { HOME: '/tmp', PATH: '/opt/rust-glancer/bin:/usr/bin:/bin' },
+      archives: [{ mount: '/rg', bundle: 'rust-std-index' }, ...(cached ? [{ mount: '/rg', data: await cached.arrayBuffer() }] : [])],
+      writes,
+    }, { onProgress: (pr) => pr.stage !== 'download' && this.log(`${pr.stage} ${Date.now() - t0} ms`) })
+    let markReady!: (ok: boolean) => void
+    const session: Session = { key, root, conn, ready: new Promise((r) => (markReady = r)), isReady: false, opened: new Set() }
+    const timer = setTimeout(() => markReady(false), READY_TIMEOUT_MS)
+    conn.onNotification((method, params) => {
+      if (method === 'rust-glancer/activeWorkspaceChanged') this.log(`workspace ${(params as { state?: string })?.state} ${Date.now() - t0} ms`)
+      if (method === 'rust-glancer/activeWorkspaceChanged' && (params as { state?: string })?.state === 'ready' && !session.isReady) {
+        clearTimeout(timer)
+        session.isReady = true
+        markReady(true)
+        this.log(`ready ${Date.now() - t0} ms after start`)
+        setTimeout(() => void this.saveIndex(session), 20000)
+        setTimeout(() => void this.saveIndex(session), 180000)
+      }
+    })
+    void conn.exited.then((e) => {
+      clearTimeout(timer)
+      markReady(false)
+      this.log(`exited ${e.code ?? ''} ${e.stderr.slice(-400)}`)
+      if (this.current === session) {
+        this.current = null
+        this.session = null
+        this.disabled.add(key)
+      }
+    })
+    const rootUri = guestUri('/rg/work')
+    await conn.request('initialize', {
+      processId: null,
+      rootUri,
+      workspaceFolders: [{ uri: rootUri, name: 'work' }],
+      capabilities: {
+        window: { workDoneProgress: false },
+        textDocument: { hover: { contentFormat: ['markdown', 'plaintext'] }, definition: { linkSupport: true } },
+      },
+    })
+    conn.notify('initialized', {})
+    if (this.sessionKey !== key) {
+      conn.dispose()
+      return null
+    }
+    this.current = session
+    await this.open(session, file).catch(() => undefined)
+    return session
+  }
+
+  private async ensure(file: string): Promise<Session | null> {
+    if (!this.headSha || isExternal(file)) return this.session ?? null
+    const paths = await this.waitForTree()
+    const root = this.rootFor(paths, file)
+    if (root === null) return null
+    const key = `${this.owner}/${this.repo}@${this.headSha}:${root}`
+    if (this.disabled.has(key)) return null
+    if (this.sessionKey !== key) {
+      const old = this.session
+      this.sessionKey = key
+      this.current = null
+      this.texts.clear()
+      void old?.then((s) => s?.conn.dispose())
+      this.session = this.start(root, key, paths, file).catch((e) => {
+        this.log(`start failed: ${e instanceof Error ? e.message : e}`)
+        this.disabled.add(key)
+        if (this.sessionKey === key) this.session = null
+        return null
+      })
+    }
+    return this.session
+  }
+
+  private async readySession(file: string, waitMs: number): Promise<Session | null> {
+    const pending = this.ensure(file)
+    const s = await Promise.race([pending, new Promise<null>((r) => setTimeout(() => r(null), waitMs))])
+    if (!s) return null
+    if (s.isReady) return s
+    const ok = await Promise.race([s.ready, new Promise<boolean>((r) => setTimeout(() => r(false), waitMs))])
+    return ok ? s : null
+  }
+
+  private async text(path: string): Promise<string | null> {
+    const hit = this.texts.get(path)
+    if (hit !== undefined) return hit
+    let text: string | null = null
+    if (isExternal(path)) {
+      const s = this.current
+      const bytes = s ? await s.conn.readFile(pathToGuest(path, s.root)) : null
+      text = bytes ? new TextDecoder().decode(bytes) : null
+    } else {
+      text = await this.deps.host.side('RIGHT').source(path).catch(() => null)
+    }
+    if (text !== null) {
+      if (this.texts.size > 200) this.texts.clear()
+      this.texts.set(path, text)
+    }
+    return text
+  }
+
+  private async open(s: Session, path: string): Promise<string> {
+    const guest = pathToGuest(path, s.root)
+    const uri = guestUri(guest)
+    if (!s.opened.has(uri)) {
+      const text = await this.text(path)
+      if (text === null) throw new Error('File not available')
+      s.opened.add(uri)
+      s.conn.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'rust', version: 1, text } })
+    }
+    return uri
+  }
+
+  private async toLoc(loc: LspLocation, name: string): Promise<Loc> {
+    const uri = 'targetUri' in loc ? loc.targetUri : loc.uri
+    const range = 'targetUri' in loc ? loc.targetSelectionRange : loc.range
+    const path = guestToPath(uriToGuest(uri), this.current?.root ?? '')
+    const text = await this.text(path)
+    const all = text?.split('\n') ?? []
+    const line = range.start.line
+    const lines: string[] = []
+    for (let i = line; i < Math.min(all.length, line + 3); i++) {
+      const l = all[i].replace(/\r$/, '')
+      if (i > line && !l.trim()) break
+      lines.push(l.length > 400 ? l.slice(0, 400) : l)
+    }
+    const first = (all[line] ?? '').replace(/\r$/, '')
+    const word = first.slice(range.start.character, range.end.line === line ? range.end.character : undefined) || name
+    return {
+      side: 'RIGHT',
+      path,
+      line: line + 1,
+      column: range.start.character,
+      endColumn: range.end.line === line ? range.end.character : range.start.character + word.length,
+      name: word,
+      kind: kindFromLine(first, range.start.character, word),
+      snippet: { start: line + 1, lines },
+    }
+  }
+
+  async definition(tap: TapRequest, lang: LangId): Promise<Resolution | null> {
+    if (tap.side !== 'RIGHT' || !this.headSha) return null
+    const s = await this.readySession(tap.path, this.current?.isReady ? 0 : FIRST_WAIT_MS)
+    if (!s) return null
+    try {
+      const uri = await this.open(s, tap.path)
+      const position = { line: tap.line - 1, character: tap.column }
+      const params = { textDocument: { uri }, position }
+      const [defs, hover] = await Promise.all([
+        s.conn.request<LspLocation | LspLocation[] | null>('textDocument/definition', params, { timeoutMs: 15000 }),
+        s.conn.request<unknown>('textDocument/hover', params, { timeoutMs: 4000 }).catch(() => null),
+      ])
+      const list = defs ? (Array.isArray(defs) ? defs : [defs]) : []
+      if (!list.length) return null
+      const definitions = await Promise.all(list.slice(0, 20).map((d) => this.toLoc(d, tap.word)))
+      const name = definitions[0]?.name || tap.word
+      const target: RefTarget = { name, side: 'RIGHT', lang, at: { path: tap.path, line: tap.line, column: tap.column } }
+      return {
+        name,
+        kind: definitions[0]?.kind,
+        lang,
+        precise: true,
+        via: 'lsp',
+        definitions,
+        candidates: [],
+        partial: false,
+        target,
+        hover: hoverText(hover),
+      }
+    } catch (e) {
+      this.log(`definition failed: ${e instanceof Error ? e.message : e}`)
+      return null
+    }
+  }
+
+  async references(target: RefTarget): Promise<References | null> {
+    if (target.side !== 'RIGHT' || !target.at || target.lang !== 'rust') return null
+    const s = this.current?.isReady ? this.current : null
+    if (!s) return null
+    try {
+      const uri = await this.open(s, target.at.path)
+      const refs = await s.conn.request<{ uri: string; range: LspRange }[] | null>(
+        'textDocument/references',
+        { textDocument: { uri }, position: { line: target.at.line - 1, character: target.at.column }, context: { includeDeclaration: true } },
+        { timeoutMs: 30000 },
+      )
+      if (!refs) return null
+      const MAX = 400
+      const byPath = new Map<string, { uri: string; range: LspRange }[]>()
+      for (const r of refs.slice(0, MAX)) {
+        const path = guestToPath(uriToGuest(r.uri), s.root)
+        const list = byPath.get(path) ?? []
+        list.push(r)
+        byPath.set(path, list)
+      }
+      const changed = new Set(this.changed.map((f) => f.filename))
+      const paths = [...byPath.keys()].sort((a, b) => Number(isExternal(a)) - Number(isExternal(b)) || Number(changed.has(b)) - Number(changed.has(a)) || a.localeCompare(b))
+      const groups: RefGroup[] = []
+      for (const path of paths) {
+        const text = await this.text(path)
+        const lines = text?.split('\n') ?? []
+        const hits = byPath
+          .get(path)!
+          .sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character)
+          .map((r) => {
+            const l = (lines[r.range.start.line] ?? '').replace(/\r$/, '')
+            return {
+              line: r.range.start.line + 1,
+              column: r.range.start.character,
+              endColumn: r.range.end.line === r.range.start.line ? r.range.end.character : r.range.start.character + target.name.length,
+              text: l.length > 300 ? l.slice(0, 300) : l,
+              isDefinition: false,
+            }
+          })
+        groups.push({ path, hits })
+      }
+      return { groups, total: Math.min(refs.length, MAX), truncated: refs.length > MAX, partial: false }
+    } catch (e) {
+      this.log(`references failed: ${e instanceof Error ? e.message : e}`)
+      return null
+    }
+  }
+
+  async peek(side: Side, path: string, line: number, before: number, after: number): Promise<PeekResult | null> {
+    if (!isExternal(path)) return null
+    const text = await this.text(path)
+    if (text === null) throw new Error('File not available')
+    const lines = text.split('\n').map((l) => l.replace(/\r$/, ''))
+    if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
+    const start = Math.max(1, line - before)
+    const end = Math.min(lines.length, line + after)
+    return { path, side, lang: 'rust', start, lines: lines.slice(start - 1, end), total: lines.length }
+  }
+}

@@ -316,3 +316,197 @@
 :root[data-diff-old] .diff-flip {
   box-shadow: inset 3px 0 0 var(--danger);
 }
+
+.diff-folds {
+  --fold-w: max(1.5em, 18px);
+}
+
+.dl-fold {
+  flex-shrink: 0;
+  width: var(--fold-w);
+  background: var(--bg-subtle);
+}
+
+.dl-add .dl-fold {
+  background: linear-gradient(var(--add-num), var(--add-num)), var(--bg);
+}
+
+.dl-del .dl-fold {
+  background: linear-gradient(var(--del-num), var(--del-num)), var(--bg);
+}
+
+.dl.dl-sel .dl-fold {
+  background: var(--sel-num);
+}
+
+.dl-fold-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: calc(var(--code-size) * 1.6);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  opacity: 0.7;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dl-fold-btn::after {
+  content: '';
+  position: absolute;
+  inset: -6px -8px -6px 0;
+}
+
+.dl-fold-btn svg {
+  transition: transform 0.15s;
+}
+
+.dl-fold-btn.folded {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.dl-fold-btn.folded svg {
+  transform: rotate(-90deg);
+}
+
+.dl-fold-btn:active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.diff-nowrap .dl-fold {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+
+.diff-nowrap.diff-folds .dl-num {
+  left: var(--fold-w);
+}
+
+.dl-fold-row {
+  display: flex;
+  background: var(--bg-subtle);
+  border-top: 1px dashed var(--border-muted);
+  border-bottom: 1px dashed var(--border-muted);
+}
+
+.dl-fold-row.changed {
+  box-shadow: inset 3px 0 0 var(--warning);
+}
+
+.diff-nowrap .dl-fold-row {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: var(--diff-w, 100vw);
+}
+
+.dl-fold-stub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 12px 0 calc(var(--fold-w) + 4px);
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: 600 12px var(--font);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.dl-fold-stub:active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.dl-fold-dots {
+  color: var(--accent);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.dl-fold-notes {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+}
+
+.diff-flip .dl-change-mod .dl-add:not(.dl-sel),
+.diff-flip .dl-change-mod .dl-del:not(.dl-sel) {
+  background: var(--mod-bg);
+}
+
+.diff-flip .dl-change-mod .dl-add:not(.dl-sel) .dl-num,
+.diff-flip .dl-change-mod .dl-del:not(.dl-sel) .dl-num {
+  background: linear-gradient(var(--mod-num), var(--mod-num)), var(--bg);
+}
+
+.diff-flip .dl-change-mod .dl-sign {
+  width: calc(var(--code-size) * 1.4);
+  font-size: 0;
+}
+
+.diff-flip .dl-change-mod .dl-sign::after {
+  content: '~';
+  font-size: var(--code-size);
+  color: var(--warning);
+}
+
+.dl-words .dx {
+  color: inherit;
+}
+
+.dl-del .dx {
+  background: color-mix(in srgb, var(--danger) 32%, transparent);
+}
+
+.dl-add .dx {
+  background: color-mix(in srgb, var(--success) 32%, transparent);
+}
+
+.dl-reformat {
+  background: transparent;
+}
+
+.dl-reformat .dl-num {
+  background: var(--bg-subtle);
+}
+
+.dl-reformat .dl-sign {
+  color: var(--fg-muted);
+}
+
+.dl-del.dl-reformat .dl-code {
+  opacity: 0.55;
+}
+
+.dl-moved {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.dl-moved .dl-num {
+  background: linear-gradient(color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent) 22%, transparent)), var(--bg);
+}
+
+.dl-moved .dl-sign {
+  color: var(--accent);
+}
+
+.dl[data-moved]::after {
+  content: attr(data-moved);
+  flex-shrink: 0;
+  align-self: center;
+  padding: 0 8px;
+  font-size: 0.75em;
+  color: var(--accent);
+  white-space: nowrap;
+}

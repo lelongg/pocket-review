@@ -40,6 +40,10 @@ If the OAuth endpoint is missing or not configured, the sign-in screen falls bac
 
 `VITE_OAUTH_ENDPOINT` can point the app at a token exchange endpoint hosted elsewhere (default `./api/oauth`), and `VITE_LOGS_ENDPOINT` does the same for the log relay (default `./api/logs`).
 
+## Folding
+
+The diff reader folds code along its syntax. TypeScript, JavaScript, Rust, Nix and Nushell files are parsed with the tree-sitter grammars already shipped for code navigation; any bracketed node (blocks, bodies, objects, lists, argument lists, closures, attrsets), Nix `let … in`, JSX elements, switch cases and runs of comment lines become foldable. Other languages fall back to the highlighted output: brackets outside strings and comments, comment runs, indentation for Python, YAML, Haskell, Elm and F#, and headings and fences for Markdown. A folded block shows how many lines it hides and flags any added or removed lines and review comments inside it, so a change is never hidden silently. Jumping to a line or selecting lines inside a fold unfolds it.
+
 ## Development
 
 ```sh

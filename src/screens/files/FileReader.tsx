@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PrRef, PullFile, PullRequest } from '../../api/types'
 import type { CodeTap } from '../../nav'
 import type { ViewedState } from './api'
 import { usePrefetchFileContent } from './content'
-import { DiffView, type LineFocus } from './DiffView'
-import { ArrowRight, ChevronLeft, ChevronRight, ExternalIcon, ListIcon, NoWrapIcon, StatusIcon, WrapIcon } from './icons'
+import { DiffView, type FoldRequest, type FoldState, type LineFocus } from './DiffView'
+import { ArrowRight, ChevronLeft, ChevronRight, ExternalIcon, FoldAllIcon, ListIcon, NoWrapIcon, StatusIcon, UnfoldAllIcon, WrapIcon } from './icons'
 import { HoldOldButton } from './HoldOldButton'
 import { githubFileAnchor, splitPath, type Thread } from './model'
 import { ReviewButton } from './ReviewButton'
@@ -62,6 +62,12 @@ export function FileReader({
   const bodyRef = useRef<HTMLDivElement>(null)
   const [hint, setHint] = useState<'prev' | 'next' | null>(null)
   const flip = useFlipPref()
+  const [foldState, setFoldState] = useState<FoldState | null>(null)
+  const [foldRequest, setFoldRequest] = useState<FoldRequest | null>(null)
+  const onFoldState = useCallback((s: FoldState) => setFoldState(s), [])
+  const foldHere = foldState?.path === file.filename && foldState.available ? foldState : null
+  const toggleFoldAll = () =>
+    setFoldRequest((cur) => ({ path: file.filename, seq: (cur?.seq ?? 0) + 1, fold: !foldHere?.folded }))
   usePrefetchFileContent(pr, files[index + 1])
 
   useSwipe(bodyRef, {
@@ -92,6 +98,16 @@ export function FileReader({
             {file.deletions > 0 && <span className="num-del">−{file.deletions}</span>}
           </div>
         </div>
+        {file.patch && foldHere && (
+          <button
+            className="icon-btn"
+            aria-label={foldHere.folded ? 'Unfold all blocks' : 'Fold all blocks'}
+            title={foldHere.folded ? 'Unfold all' : 'Fold all'}
+            onClick={toggleFoldAll}
+          >
+            {foldHere.folded ? <UnfoldAllIcon size={20} /> : <FoldAllIcon size={20} />}
+          </button>
+        )}
         {file.patch && (
         <button
           className={`icon-btn wrap-toggle${wrap ? ' on' : ''}`}
@@ -120,6 +136,8 @@ export function FileReader({
             file={file}
             wrap={wrap}
             flip={flip}
+            foldRequest={foldRequest}
+            onFoldState={onFoldState}
             threads={threads}
             onCodeTap={onCodeTap}
             focus={focus}

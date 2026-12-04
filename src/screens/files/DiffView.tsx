@@ -1,13 +1,18 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { PrRef, PullFile, PullRequest } from '../../api/types'
 import type { CodeTap } from '../../nav'
+import { langForPath } from '../../nav/engine/paths'
 import { usePendingReview, type DraftComment, type Side } from '../../review/store'
 import { usePostComment } from './api'
 import { Composer } from './Composer'
 import { fileSources, useFileContent, type FileContent } from './content'
 import { DraftCard } from './DraftCard'
+import { useFolds } from './fold/client'
+import type { FoldSource } from './fold/engine'
+import { covers, Folding, linePositions, primaryLine, type Primary } from './fold/layout'
+import type { FoldRange } from './fold/ranges'
 import { insertSuggestion, rangeLabel } from './format'
-import { ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, SuggestIcon } from './icons'
+import { ChatIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, FoldChevron, SuggestIcon } from './icons'
 import { threadsForFile, type Thread } from './model'
 import { computeGaps, lineKeys, lineNumber, lineSide, parsePatch, type DiffLine, type Gap } from './patch'
 import { useHighlightedLines } from './syntax/client'
@@ -20,6 +25,7 @@ import './syntax/syntax.css'
 const CHUNK = 800
 const LONG_PRESS_MS = 450
 const EXPAND_STEP = 20
+const MAX_FOLD_CHARS = 2_000_000
 
 export interface LineFocus {
   line: number
@@ -36,16 +42,53 @@ interface Selection {
   focus: number
 }
 
+export interface FoldRequest {
+  path: string
+  seq: number
+  fold: boolean
+}
+
+export interface FoldState {
+  path: string
+  available: boolean
+  folded: boolean
+}
+
+type FoldMark = { at: number; folded: boolean } | null
+
+function FoldCell({ mark, onFold }: { mark: FoldMark | undefined; onFold: (at: number) => void }) {
+  if (mark === undefined) return null
+  return (
+    <span className="dl-fold">
+      {mark && (
+        <button
+          type="button"
+          className={`dl-fold-btn${mark.folded ? ' folded' : ''}`}
+          onClick={() => onFold(mark.at)}
+          aria-expanded={!mark.folded}
+          aria-label={mark.folded ? `Unfold block at line ${mark.at}` : `Fold block at line ${mark.at}`}
+        >
+          <FoldChevron size={14} />
+        </button>
+      )}
+    </span>
+  )
+}
+
 const DiffRow = memo(function DiffRow({
   line,
   html,
   selected,
   onTap,
+  fold,
+  onFold,
 }: {
   line: DiffLine
   html: string | undefined
   selected: boolean
   onTap: (i: number) => void
+  fold?: FoldMark
+  onFold: (at: number) => void
 }) {
   const sign = line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ' '
   return (
@@ -55,6 +98,7 @@ const DiffRow = memo(function DiffRow({
       data-o={line.oldNo ?? undefined}
       data-n={line.newNo ?? undefined}
     >
+      <FoldCell mark={fold} onFold={onFold} />
       <button
         type="button"
         className="dl-num"
@@ -84,14 +128,19 @@ const ExpandedRow = memo(function ExpandedRow({
   newNo,
   text,
   html,
+  fold,
+  onFold,
 }: {
   oldNo: number
   newNo: number
   text: string
   html: string | undefined
+  fold?: FoldMark
+  onFold: (at: number) => void
 }) {
   return (
     <div className="dl dl-ctx dl-exp" data-o={oldNo} data-n={newNo}>
+      <FoldCell mark={fold} onFold={onFold} />
       <span className="dl-num" aria-hidden="true">
         <span>{oldNo}</span>
         <span>{newNo}</span>
@@ -207,6 +256,8 @@ export function DiffView({
   onCodeTap,
   focus,
   onFocusDone,
+  foldRequest,
+  onFoldState,
   commentSide = 'any',
 }: {
   prRef: PrRef
@@ -218,6 +269,8 @@ export function DiffView({
   onCodeTap?: (tap: CodeTap) => boolean
   focus?: LineFocus | null
   onFocusDone?: () => void
+  foldRequest?: FoldRequest | null
+  onFoldState?: (state: FoldState) => void
   commentSide?: 'any' | 'right' | 'none'
 }) {
   const parsed = useMemo(() => parsePatch(file.patch ?? ''), [file.patch])
@@ -228,14 +281,16 @@ export function DiffView({
   const headLines = useMemo(() => consistentLines(headQ.data, parsed.lines, 'new'), [headQ.data, parsed])
   const baseLines = useMemo(() => consistentLines(baseQ.data, parsed.lines, 'old'), [baseQ.data, parsed])
   const lang = useMemo(() => syntaxFor(file.filename), [file.filename])
+  const headKey = headLines ? `${sources.head?.repo}@${pr.head.sha}:${file.filename}` : null
+  const baseKey = baseLines ? `${sources.base?.repo}@${pr.base.sha}:${sources.base?.path}` : null
   const headHl = useHighlightedLines(
-    headLines ? `${sources.head?.repo}@${pr.head.sha}:${file.filename}` : null,
+    headKey,
     lang,
     headLines ? headQ.data?.text : undefined,
     headLines?.length ?? 0,
   )
   const baseHl = useHighlightedLines(
-    baseLines ? `${sources.base?.repo}@${pr.base.sha}:${sources.base?.path}` : null,
+    baseKey,
     lang,
     baseLines ? baseQ.data?.text : undefined,
     baseLines?.length ?? 0,
@@ -247,6 +302,48 @@ export function DiffView({
   const [exp, setExp] = useState<Record<number, Expansion>>({})
   const validKeys = useMemo(() => new Set(parsed.lines.flatMap(lineKeys)), [parsed])
   const fileThreads = useMemo(() => threadsForFile(threads, validKeys), [threads, validKeys])
+
+  const onlyDel = useMemo(() => parsed.lines.every((l) => l.kind === 'del'), [parsed])
+  const primary: Primary | null = headLines ? 'new' : baseLines && onlyDel ? 'old' : null
+  const grammar = useMemo(() => langForPath(file.filename), [file.filename])
+  const foldText = primary === 'new' ? headQ.data?.text : primary === 'old' ? baseQ.data?.text : undefined
+  const foldHtml = primary === 'new' ? headHl : primary === 'old' ? baseHl : null
+  const foldSrc = useMemo<FoldSource | null>(() => {
+    if (foldText == null || foldText.length > MAX_FOLD_CHARS) return null
+    if (grammar) return { kind: 'tree', grammar, text: foldText }
+    if (lang && foldHtml) return { kind: 'html', lang: lang.id, html: foldHtml }
+    return null
+  }, [foldText, grammar, lang, foldHtml])
+  const foldKey = foldSrc ? `${primary === 'new' ? headKey : baseKey}#${foldSrc.kind}` : null
+  const ranges = useFolds(foldKey, foldSrc)
+  const rangeAt = useMemo(() => new Map((ranges ?? []).map((r) => [r.start, r])), [ranges])
+  const positions = useMemo(() => linePositions(parsed.hunks, parsed.lines.length, primary ?? 'new'), [parsed, primary])
+  const lineAt = useMemo(() => {
+    const m = new Map<number, number>()
+    for (const l of parsed.lines) {
+      const n = primaryLine(l, primary ?? 'new')
+      if (n != null) m.set(n, l.index)
+    }
+    return m
+  }, [parsed, primary])
+  const [folded, setFolded] = useState<ReadonlySet<number>>(() => new Set())
+  const onFold = useCallback((at: number) => {
+    setFolded((cur) => {
+      const next = new Set(cur)
+      if (!next.delete(at)) next.add(at)
+      return next
+    })
+  }, [])
+  const [appliedRequest, setAppliedRequest] = useState<FoldRequest | null>(null)
+  if (foldRequest && foldRequest !== appliedRequest && foldRequest.path === file.filename && ranges) {
+    setAppliedRequest(foldRequest)
+    setFolded(foldRequest.fold ? new Set(ranges.map((r) => r.start)) : new Set())
+  }
+  const foldAvailable = !!ranges?.length
+  const anyFolded = folded.size > 0
+  useEffect(() => {
+    onFoldState?.({ path: file.filename, available: foldAvailable, folded: anyFolded })
+  }, [onFoldState, file.filename, foldAvailable, anyFolded])
 
   const review = usePendingReview(prRef)
   const { anchoredDrafts, orphanDrafts } = useMemo(() => {
@@ -335,6 +432,15 @@ export function DiffView({
   if (focus && (appliedFocus?.focus !== focus || (!appliedFocus.settled && focusSettled))) {
     setAppliedFocus({ focus, settled: focusSettled })
     const plan = planFocus(focus, parsed, gaps, headLines ? exp : null)
+    const at =
+      plan.index != null && plan.index < parsed.lines.length && !plan.gap
+        ? positions[plan.index]
+        : (focus.side === 'RIGHT') === (primary === 'new')
+          ? focus.line
+          : null
+    if (at != null && ranges?.some((r) => folded.has(r.start) && covers(r, at))) {
+      setFolded((cur) => new Set([...cur].filter((s) => { const r = rangeAt.get(s); return !r || !covers(r, at) })))
+    }
     if (plan.index != null && plan.index >= limit) setLimit(plan.index + CHUNK)
     if (plan.gap) {
       const { index, expansion } = plan.gap
@@ -405,6 +511,78 @@ export function DiffView({
 
   if (!parsed.lines.length) return null
 
+  const gapSpan = (gap: Gap) => {
+    const ready = gap.size != null && !!headLines
+    const size = gap.size ?? 0
+    const e = exp[gap.index] ?? { top: 0, bottom: 0 }
+    const top = ready ? Math.min(e.top, size) : 0
+    const bottom = ready ? Math.min(e.bottom, size - top) : 0
+    return { ready, size, top, bottom, remaining: size - top - bottom }
+  }
+
+  const rendered = (n: number): boolean => {
+    const i = lineAt.get(n)
+    if (i != null) return i < limit
+    if (primary !== 'new') return false
+    const gap = gaps.find((g) => g.size != null && n >= g.newFrom && n < g.newFrom + g.size)
+    if (!gap) return false
+    const { top, bottom, size } = gapSpan(gap)
+    const k = n - gap.newFrom
+    return k < top || k >= size - bottom
+  }
+
+  const selFrom = sel ? positions[lo] : null
+  const selTo = sel ? positions[hi] : null
+  const active: FoldRange[] = []
+  if (ranges && primary) {
+    for (const r of ranges) {
+      if (!folded.has(r.start) || !rendered(r.start)) continue
+      if (selFrom != null && selTo != null && (covers(r, selFrom) || covers(r, selTo))) continue
+      active.push(r)
+    }
+  }
+  const folding = new Folding(active)
+  const markFor = (n: number | null): FoldMark | undefined => {
+    if (!ranges?.length) return undefined
+    if (n == null || !rangeAt.has(n)) return null
+    return { at: n, folded: !!folding.headerAt(n) }
+  }
+
+  const foldStub = (n: number | null) => {
+    const r = n == null ? undefined : folding.headerAt(n)
+    if (!r) return null
+    let adds = 0
+    let dels = 0
+    let notes = 0
+    for (const l of parsed.lines) {
+      if (!covers(r, positions[l.index])) continue
+      if (l.kind === 'add') adds++
+      else if (l.kind === 'del') dels++
+      for (const k of lineKeys(l)) notes += (fileThreads.anchored.get(k)?.length ?? 0) + (anchoredDrafts.get(k)?.length ?? 0)
+    }
+    const count = r.hideTo - r.start
+    const parts = [`${count} ${count === 1 ? 'line' : 'lines'}`]
+    if (adds) parts.push(`${adds} added`)
+    if (dels) parts.push(`${dels} removed`)
+    if (notes) parts.push(`${notes} ${notes === 1 ? 'comment' : 'comments'}`)
+    return (
+      <div key="fold" className={`dl-fold-row${adds || dels ? ' changed' : ''}${notes ? ' noted' : ''}`}>
+        <button type="button" className="dl-fold-stub" onClick={() => onFold(r.start)} aria-label={`Unfold ${parts.join(', ')}`}>
+          <span className="dl-fold-dots" aria-hidden="true">⋯</span>
+          <span>{parts[0]}</span>
+          {adds > 0 && <span className="num-add">+{adds}</span>}
+          {dels > 0 && <span className="num-del">−{dels}</span>}
+          {notes > 0 && (
+            <span className="dl-fold-notes">
+              <ChatIcon size={13} />
+              {notes}
+            </span>
+          )}
+        </button>
+      </div>
+    )
+  }
+
   const renderAfter = (line: DiffLine) => {
     const out: ReactNode[] = []
     if (line.index === hi && target) {
@@ -465,6 +643,8 @@ export function DiffView({
         )
       }
     }
+    const stub = foldStub(primaryLine(line, primary ?? 'new'))
+    if (stub) out.push(stub)
     return out
   }
 
@@ -473,20 +653,20 @@ export function DiffView({
     if (!headLines) return out
     for (let k = from; k < to; k++) {
       const n = gap.newFrom + k
-      out.push(<ExpandedRow key={`e${n}`} oldNo={gap.oldFrom + k} newNo={n} text={headLines[n - 1] ?? ''} html={headHl?.[n - 1]} />)
+      if (folding.hidden(n)) continue
+      out.push(<ExpandedRow key={`e${n}`} oldNo={gap.oldFrom + k} newNo={n} text={headLines[n - 1] ?? ''} html={headHl?.[n - 1]} fold={markFor(n)} onFold={onFold} />)
+      const stub = foldStub(n)
+      if (stub) out.push(<Fragment key={`f${n}`}>{stub}</Fragment>)
     }
     return out
   }
 
   const renderGap = (gap: Gap, hunk: (typeof parsed.hunks)[number] | null) => {
-    const ready = gap.size != null && !!headLines
-    const size = gap.size ?? 0
-    const e = exp[gap.index] ?? { top: 0, bottom: 0 }
-    const top = ready ? Math.min(e.top, size) : 0
-    const bottom = ready ? Math.min(e.bottom, size - top) : 0
-    const remaining = size - top - bottom
+    const { ready, size, top, bottom, remaining } = gapSpan(gap)
+    const from = primary === 'old' ? gap.oldFrom : gap.newFrom
+    const swallowed = ready && folding.hidesSpan(from - 0.5, from + size - 0.5)
     const first = gap.index === 0
-    const controls = ready && remaining > 0 && (
+    const controls = ready && remaining > 0 && !swallowed && (
       <span className="dl-exp-ctl no-swipe">
         <ExpandButtons remaining={remaining} up={!!hunk} down={!first} onExpand={(dir) => expand(gap, dir)} />
       </span>
@@ -506,7 +686,7 @@ export function DiffView({
         </div>
       )
     }
-    const showHeader = !(ready && size > 0 && remaining === 0)
+    const showHeader = !swallowed && !(ready && size > 0 && remaining === 0)
     return (
       <>
         {expandedRows(gap, 0, top)}
@@ -526,7 +706,7 @@ export function DiffView({
   const truncated = parsed.lines.length > limit
 
   return (
-    <div ref={rootRef} className={`diff ${wrap ? 'diff-wrap' : 'diff-nowrap'}${flip ? ' diff-flip' : ''}`} style={{ ['--num-w' as string]: `${String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length}ch` }}>
+    <div ref={rootRef} className={`diff ${wrap ? 'diff-wrap' : 'diff-nowrap'}${flip ? ' diff-flip' : ''}${ranges?.length ? ' diff-folds' : ''}`} style={{ ['--num-w' as string]: `${String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length}ch` }}>
       <div className="diff-scroll">
         <div className="diff-inner">
           {parsed.hunks.map((h, hi2) => {
@@ -534,18 +714,18 @@ export function DiffView({
             return (
               <div key={hi2} className="diff-hunk">
                 {renderGap(gaps[hi2], h)}
-                {segments(h.lines.filter((line) => line.index < limit), flip).map((seg) => {
+                {segments(h.lines.filter((line) => line.index < limit && !folding.hidden(positions[line.index])), flip).map((seg) => {
                   if ('line' in seg) {
                     const line = seg.line
                     return (
                       <Fragment key={line.index}>
-                        <DiffRow line={line} html={htmlFor(line)} selected={line.index >= lo && line.index <= hi} onTap={onTap} />
+                        <DiffRow line={line} html={htmlFor(line)} selected={line.index >= lo && line.index <= hi} onTap={onTap} fold={markFor(primaryLine(line, primary ?? 'new'))} onFold={onFold} />
                         {renderAfter(line)}
                       </Fragment>
                     )
                   }
                   const row = (line: DiffLine) => (
-                    <DiffRow key={line.index} line={line} html={htmlFor(line)} selected={line.index >= lo && line.index <= hi} onTap={onTap} />
+                    <DiffRow key={line.index} line={line} html={htmlFor(line)} selected={line.index >= lo && line.index <= hi} onTap={onTap} fold={markFor(primaryLine(line, primary ?? 'new'))} onFold={onFold} />
                   )
                   return (
                     <Fragment key={seg.change[0].index}>

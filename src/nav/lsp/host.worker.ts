@@ -117,13 +117,16 @@ async function pumpMessages(sid: number, stream: ReadableStream<Uint8Array>) {
   }
 }
 
-async function collect(stream: ReadableStream<Uint8Array>, limit: number): Promise<string> {
+const stderrTails = new Map<number, string>()
+
+async function collect(sid: number, stream: ReadableStream<Uint8Array>, limit: number): Promise<string> {
   let text = ''
   const reader = stream.getReader()
   for (;;) {
     const { done, value } = await reader.read()
     if (done) return text
     text = (text + dec.decode(value, { stream: true })).slice(-limit)
+    stderrTails.set(sid, text)
   }
 }
 
@@ -159,7 +162,7 @@ async function start(sid: number, spec: LspServerSpec, base: string) {
   const proc = await vm.spawn(spec.cmd, spec.args, { pty: false, user: 'root', cwd: spec.cwd, env: spec.env })
   const writer = proc.stdin.getWriter()
   servers.set(sid, { proc, writer, mounts: used })
-  const stderr = collect(proc.stderr, 8000)
+  const stderr = collect(sid, proc.stderr, 8000)
   void pumpMessages(sid, proc.stdout)
   proc.ended.then(
     async (end) => {
@@ -210,6 +213,10 @@ function readGuestFile(path: string): Uint8Array | null {
 
 async function handle(req: HostRequest) {
   switch (req.t) {
+    case 'stderr': {
+      post({ t: 'reply', rid: req.rid, ok: true, result: stderrTails.get(req.sid) ?? '' })
+      return
+    }
     case 'support': {
       const s = await checkSupport().catch((e) => ({ ok: false, problems: [String(e)] }))
       post({ t: 'reply', rid: req.rid, ok: true, result: s.ok ? [] : s.problems.length ? s.problems : ['unsupported browser'] })

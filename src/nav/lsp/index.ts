@@ -194,6 +194,9 @@ export function startLspServer(spec: LspServerSpec, opts: { onProgress?: (p: Lsp
       readFile(path) {
         return h.ask<Uint8Array | null>({ t: 'read', path })
       },
+      stderr() {
+        return h.ask<string>({ t: 'stderr', sid })
+      },
       exited,
       dispose() {
         if (ended) return

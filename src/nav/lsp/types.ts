@@ -43,6 +43,7 @@ export interface LspConnection {
   onRequest(method: string, fn: (params: unknown) => unknown): void
   writeFile(path: string, data: string | Uint8Array): Promise<void>
   readFile(path: string): Promise<Uint8Array | null>
+  stderr(): Promise<string>
   exited: Promise<LspExit>
   dispose(): void
 }
@@ -59,6 +60,7 @@ export type HostRequest =
   | { t: 'write'; rid: number; path: string; data: string | Uint8Array }
   | { t: 'read'; rid: number; path: string }
   | { t: 'support'; rid: number }
+  | { t: 'stderr'; rid: number; sid: number }
   | { t: 'exec'; rid: number; cmd: string; args: string[] }
   | { t: 'pack'; rid: number; path: string }
 

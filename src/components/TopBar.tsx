@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { OfflineChip } from '../offline/OfflineChip'
 import './TopBar.css'
 
 export function TopBar({
@@ -34,6 +35,7 @@ export function TopBar({
           <div className="topbar-main">{title}</div>
           {subtitle && <div className="topbar-sub">{subtitle}</div>}
         </div>
+        <OfflineChip />
         {actions && <div className="topbar-actions">{actions}</div>}
       </div>
       {children}

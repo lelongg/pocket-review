@@ -28,6 +28,9 @@ export const FileIcon = (p: P) => <Svg {...p}><path d="M14 3H6a1 1 0 0 0-1 1v16a
 export const ExpandUpIcon = (p: P) => <Svg {...p}><path d="M12 15V4M7 9l5-5 5 5M4 20h16" /></Svg>
 export const ExpandDownIcon = (p: P) => <Svg {...p}><path d="M12 9v11M7 15l5 5 5-5M4 4h16" /></Svg>
 export const ExpandAllIcon = (p: P) => <Svg {...p}><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4" /></Svg>
+export const FoldChevron = (p: P) => <Svg {...p} stroke={2.4}><path d="M6 9l6 6 6-6" /></Svg>
+export const FoldAllIcon = (p: P) => <Svg {...p}><path d="M8 3l4 4 4-4M8 21l4-4 4 4M4 12h16" /></Svg>
+export const UnfoldAllIcon = (p: P) => <Svg {...p}><path d="M8 7l4-4 4 4M8 17l4 4 4-4M4 12h16" /></Svg>
 export const ArrowRight = (p: P) => <Svg {...p}><path d="M5 12h14M13 6l6 6-6 6" /></Svg>
 
 const STATUS: Record<string, { label: string; cls: string; path: string }> = {

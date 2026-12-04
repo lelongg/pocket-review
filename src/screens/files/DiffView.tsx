@@ -269,7 +269,6 @@ export function DiffView({
   commentSide?: 'any' | 'right' | 'none'
 }) {
   const parsed = useMemo(() => parsePatch(file.patch ?? ''), [file.patch])
-  const sem = useSemanticDiff(parsed.lines)
   const movedLabel = (line: DiffLine): string | undefined => {
     const to = sem?.moved.get(line.index)
     if (to == null) return undefined
@@ -286,6 +285,13 @@ export function DiffView({
   const lang = useMemo(() => syntaxFor(file.filename), [file.filename])
   const headKey = headLines ? `${sources.head?.repo}@${pr.head.sha}:${file.filename}` : null
   const baseKey = baseLines ? `${sources.base?.repo}@${pr.base.sha}:${sources.base?.path}` : null
+  const headText = headLines ? headQ.data?.text : undefined
+  const baseText = baseLines ? baseQ.data?.text : undefined
+  const structural = useMemo(
+    () => (headText != null && baseText != null ? { name: file.filename, oldText: baseText, newText: headText } : null),
+    [file.filename, headText, baseText],
+  )
+  const sem = useSemanticDiff(parsed.lines, headKey && baseKey ? `${baseKey}>${headKey}` : null, structural)
   const headHl = useHighlightedLines(
     headKey,
     lang,

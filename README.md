@@ -81,3 +81,9 @@ Bundles (`lsp-bundles.json`) are release assets of this repository, built by `.g
 ## Scopes
 
 The OAuth flow requests `repo` (read and write pull requests, including private repositories) and `read:org` (team review requests).
+
+## Structural diff
+
+The file reader asks [difftastic](https://github.com/Wilfred/difftastic) which tokens really changed, by running it in the browser as WebAssembly (`src/screens/files/semdiff/difft.wasm.gz`, 8 MB, downloaded once on the first changed file and kept by the service worker). Measured on Pixel 7 emulation with a 4x CPU throttle: about 0.8 s for a small file and 2 s for a 600-line TSX file, against 6 to 14 s for the same binary under unkernel. Until it answers, for files without a grammar, for files over 400 kB and under Data Saver, a token diff in TypeScript is shown instead; it also finds moved blocks, which difftastic does not. GitHub's hunks and line numbers are kept so comments stay anchored.
+
+`scripts/difftastic-wasm/build.sh` rebuilds the binary: difftastic 0.72.0 with `wasi.patch` (no jemalloc, no temp dir lookup on WASI), wasi-sdk 25, target `wasm32-wasip1`, a 16 MiB stack, stripped and gzipped.

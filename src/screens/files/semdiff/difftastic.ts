@@ -25,7 +25,7 @@ interface Output {
   status?: string
 }
 
-const GRAPH_LIMIT = '500000'
+const GRAPH_LIMIT = '3000000'
 
 let module: Promise<WebAssembly.Module> | null = null
 
@@ -103,7 +103,7 @@ function coversLine(text: string, ranges: Range[]): boolean {
 
 export async function difftastic(lines: InputLine[], input: DifftasticInput, base: SemDiff): Promise<SemDiff | null> {
   const res = await run(input)
-  if (!res?.chunks || !res.language || res.language === 'Text') return null
+  if (!res?.chunks || !res.language || res.language.startsWith('Text')) return null
   const lhs = new Map<number, Change[]>()
   const rhs = new Map<number, Change[]>()
   for (const chunk of res.chunks) {

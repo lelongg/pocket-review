@@ -6,6 +6,7 @@ import { computeSemDiff, type InputLine, type SemDiff } from './engine'
 const SYNC_LIMIT = 1500
 const STRUCTURAL_MAX_CHARS = 400_000
 const CACHE_SIZE = 60
+const STRUCTURAL_TIMEOUT_MS = 15_000
 
 interface Reply {
   id: number
@@ -18,6 +19,7 @@ let workerBroken = typeof Worker === 'undefined'
 let seq = 0
 const pending = new Map<number, (r: Reply | null) => void>()
 const cache = new Map<string, SemDiff>()
+const unstructured = new Set<string>()
 
 function inWorker(lines: InputLine[], structural: DifftasticInput | null): Promise<Reply | null> {
   if (!workerBroken && !worker) {
@@ -42,9 +44,22 @@ function inWorker(lines: InputLine[], structural: DifftasticInput | null): Promi
   const w = worker
   return new Promise((resolve) => {
     const id = ++seq
-    pending.set(id, resolve)
+    const timer = structural ? setTimeout(() => restart(w), STRUCTURAL_TIMEOUT_MS) : 0
+    pending.set(id, (r) => {
+      clearTimeout(timer)
+      resolve(r)
+    })
     w.postMessage({ id, lines, structural })
   })
+}
+
+function restart(w: Worker) {
+  if (worker !== w) return
+  w.terminate()
+  worker = null
+  const waiting = [...pending.values()]
+  pending.clear()
+  for (const resolve of waiting) resolve(null)
 }
 
 function inputOf(lines: DiffLine[]): InputLine[] {
@@ -71,12 +86,13 @@ export function useSemanticDiff(lines: DiffLine[], key: string | null, structura
     [lines, cached],
   )
   const [async, setAsync] = useState<{ lines: DiffLine[]; key: string | null; result: SemDiff | null } | null>(null)
-  const wantStructural = structuralAllowed(structural)
+  const wantStructural = structuralAllowed(structural) && !(key && unstructured.has(key))
   useEffect(() => {
     if (cached) return
     if (lines.length <= SYNC_LIMIT && !wantStructural) return
     let alive = true
     inWorker(inputOf(lines), wantStructural ? structural : null).then((reply) => {
+      if (key && wantStructural && !reply?.structural) unstructured.add(key)
       if (!reply?.result) return
       if (key && reply.structural) remember(key, reply.result)
       if (alive) setAsync({ lines, key, result: reply.result })

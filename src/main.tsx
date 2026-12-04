@@ -5,10 +5,12 @@ import { HashRouter } from 'react-router-dom'
 import App from './App.tsx'
 import { GitHubError, setToken } from './api/client'
 import { completeOAuth } from './api/oauth'
+import { applyCodePrefs } from './lib/codePrefs'
 import { applyTheme, getTheme } from './lib/theme'
 import './index.css'
 
 applyTheme(getTheme())
+applyCodePrefs()
 
 function onError(error: unknown) {
   if (error instanceof GitHubError && error.status === 401) {

@@ -1,10 +1,9 @@
 .diff {
   --sel-bg: color-mix(in srgb, var(--accent) 16%, var(--bg));
   --sel-num: color-mix(in srgb, var(--accent) 34%, var(--bg));
-  --code-size: 12.5px;
   position: relative;
   font-family: var(--mono);
-  font-size: var(--code-size);
+  font-size: var(--code-size, 12.5px);
   line-height: 1.6;
   background: var(--bg);
 }
@@ -22,7 +21,7 @@
 .dl {
   display: flex;
   align-items: stretch;
-  min-height: calc(var(--code-size) * 1.6);
+  min-height: calc(var(--code-size, 12.5px) * 1.6);
 }
 
 .dl-num {
@@ -66,7 +65,7 @@
   min-width: 0;
   padding-right: 10px;
   white-space: pre;
-  tab-size: 4;
+  tab-size: var(--code-tab, 4);
 }
 
 .diff-wrap .dl-code {

@@ -70,18 +70,10 @@ function index() {
   }
   const t0 = performance.now()
   try {
-    const metadata = JSON.parse(new TextDecoder().decode(meta)) as { packages: { name: string; targets: { name: string; src_path: string }[] }[] }
-    for (const pkg of metadata.packages) {
-      pkg.targets = pkg.targets.filter((t) => {
-        const m = mount(t.src_path)
-        const ok = !!m && readFile(m[0], m[1]) !== null
-        if (!ok) log(`skipping target ${pkg.name}::${t.name}: ${t.src_path} is missing`)
-        return ok
-      })
-    }
+    const metadata = JSON.parse(new TextDecoder().decode(meta)) as { packages: { name: string }[] }
     const files = [...walk(rg)].length
     post({ t: 'note', text: `indexing ${metadata.packages.filter((p) => !p.name.startsWith('pocket-review-pad-')).length} packages, ${files} files, ${(glancer.memoryBytes() / 1048576).toFixed(0)} MiB before indexing` })
-    const result = glancer.call<{ stats: string }>({
+    const result = glancer.call<{ stats: string; skipped?: string[]; reusedCache?: boolean }>({
       method: 'load',
       metadata,
       cfg: cfg ? new TextDecoder().decode(cfg) : '',
@@ -89,6 +81,8 @@ function index() {
       reuseCache: true,
     })
     loaded = true
+    for (const path of result.skipped ?? []) log(`skipped a target whose source is missing: ${path}`)
+    if (result.reusedCache === false) log('the saved index did not match the sources, indexed again without it')
     log(`indexed in ${Math.round(performance.now() - t0)} ms, ${(glancer.memoryBytes() / 1048576).toFixed(0)} MiB: ${result.stats}`)
     notify('$/progress', { token: 'rust-glancer/index', value: { kind: 'end' } })
     notify('rust-glancer/activeWorkspaceChanged', { state: 'ready', root: '/rg/work' })

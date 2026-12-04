@@ -9,7 +9,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   }
 })
 
-export function Markdown({ source, className }: { source: string | null | undefined; className?: string }) {
-  const html = useMemo(() => DOMPurify.sanitize(marked.parse(source ?? '', { gfm: true, breaks: true, async: false })), [source])
+export function Markdown({ source, className, breaks = true }: { source: string | null | undefined; className?: string; breaks?: boolean }) {
+  const html = useMemo(() => DOMPurify.sanitize(marked.parse(source ?? '', { gfm: true, breaks, async: false })), [source, breaks])
   return <div className={`markdown ${className ?? ''}`} dangerouslySetInnerHTML={{ __html: html }} />
 }

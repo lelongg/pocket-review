@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BottomSheet } from '../components/BottomSheet'
 import { Icon } from '../components/Icon'
+import { Markdown } from '../components/Markdown'
 import { CodeText, CodeView } from '../screens/files/CodeView'
 import { codeSource, useCodeHtml, type CodeSource } from '../screens/files/codeSource'
+import { docParts } from './hoverDocs'
 import type { CodeTap } from './index'
 import type { EngineStatus, Hover, IndexProgress, LangId, Loc, RefGroup, RefHit, References, Resolution, Side, SymbolKind, TapRequest } from './protocol'
 import './NavSheet.css'
@@ -167,12 +169,31 @@ function HoverCard({ hover, lang }: { hover: Hover; lang: LangId }) {
   const html = useCodeHtml(src)
   return (
     <div className="nav-hover">
+      {hover.path && <div className="nav-hover-path">{hover.path}</div>}
       {html ? (
         <pre className="nav-hover-sig code-hl" dangerouslySetInnerHTML={{ __html: html.join('\n') }} />
       ) : (
         <pre className="nav-hover-sig">{hover.signature}</pre>
       )}
-      {hover.docs && <p className="nav-hover-docs">{hover.docs}</p>}
+      {hover.docs && <HoverDocs docs={hover.docs} lang={lang} />}
+    </div>
+  )
+}
+
+const FENCE_EXT: Record<string, string> = { ...HOVER_EXT, rs: 'rs', ts: 'ts', js: 'js', sh: 'sh', bash: 'sh', toml: 'toml', json: 'json' }
+
+function DocCode({ text, lang }: { text: string; lang: string }) {
+  const ext = FENCE_EXT[lang]
+  const src = useMemo(() => (ext ? codeSource('hover-doc', `doc.${ext}`, text) : null), [ext, text])
+  const html = useCodeHtml(src)
+  return html ? <pre className="nav-hover-code code-hl" dangerouslySetInnerHTML={{ __html: html.join('\n') }} /> : <pre className="nav-hover-code">{text}</pre>
+}
+
+function HoverDocs({ docs, lang }: { docs: string; lang: LangId }) {
+  const parts = useMemo(() => docParts(docs, lang), [docs, lang])
+  return (
+    <div className="nav-hover-docs">
+      {parts.map((p, i) => (p.kind === 'code' ? <DocCode key={i} text={p.text} lang={p.lang} /> : <Markdown key={i} source={p.text} breaks={false} />))}
     </div>
   )
 }

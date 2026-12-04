@@ -197,7 +197,7 @@ function depDecls(manifest: Toml, ws: Toml): DepDecl[] {
   return out
 }
 
-function memberTargets(manifest: Toml, name: string, dir: string, has: (p: string) => boolean, edition: string): CargoTarget[] {
+function memberTargets(manifest: Toml, name: string, dir: string, has: (p: string) => boolean, edition: string, under: (prefix: string) => string[] = () => []): CargoTarget[] {
   const targets: CargoTarget[] = []
   const pkg = asRecord(manifest.package)
   const lib = asRecord(manifest.lib)
@@ -212,21 +212,28 @@ function memberTargets(manifest: Toml, name: string, dir: string, has: (p: strin
     test: true,
   })
   const libPath = asString(lib.path) ?? (has(joinPath(dir, 'src/lib.rs')) ? 'src/lib.rs' : undefined)
-  if (libPath) {
+  if (libPath && has(joinPath(dir, libPath))) {
     const proc = lib['proc-macro'] === true || lib.proc_macro === true
     targets.push(mk(proc ? 'proc-macro' : 'lib', asString(lib.name) ?? libName(name), libPath, proc ? ['proc-macro'] : ['lib']))
   }
   const bins = new Map<string, string>()
   if (pkg.autobins !== false) {
     if (has(joinPath(dir, 'src/main.rs'))) bins.set(name, 'src/main.rs')
+    const binDir = joinPath(dir, 'src/bin') + '/'
+    for (const p of under(binDir)) {
+      const rest = p.slice(binDir.length)
+      const m = /^([^/]+)\.rs$/.exec(rest) ?? /^([^/]+)\/main\.rs$/.exec(rest)
+      if (m && !bins.has(m[1])) bins.set(m[1], `src/bin/${rest}`)
+    }
   }
   for (const b of Array.isArray(manifest.bin) ? (manifest.bin as Toml[]) : []) {
     const bname = asString(b.name)
     if (!bname) continue
-    const path = asString(b.path) ?? (has(joinPath(dir, `src/bin/${bname}.rs`)) ? `src/bin/${bname}.rs` : `src/bin/${bname}/main.rs`)
-    bins.set(bname, path)
+    const guesses = [`src/bin/${bname}.rs`, `src/bin/${bname}/main.rs`, ...(bname === name ? ['src/main.rs'] : [])]
+    const path = asString(b.path) ?? guesses.find((g) => has(joinPath(dir, g))) ?? bins.get(bname)
+    if (path) bins.set(bname, path)
   }
-  for (const [bname, path] of bins) targets.push(mk('bin', bname, path, ['bin']))
+  for (const [bname, path] of bins) if (has(joinPath(dir, path))) targets.push(mk('bin', bname, path, ['bin']))
   return targets
 }
 
@@ -308,7 +315,7 @@ export async function planWorkspace(src: WorkspaceSource): Promise<WorkspacePlan
       source: null,
       dir: guestDir,
       member,
-      targets: memberTargets(manifest, name, dir, (x) => has(rel(x)), edition),
+      targets: memberTargets(manifest, name, dir, (x) => has(rel(x)), edition, (x) => src.paths.filter((p) => p.startsWith(rel(x))).map((p) => p.slice(rel('').length))),
       features: Object.fromEntries(Object.entries(asRecord(manifest.features)).map(([k, v]) => [k, Array.isArray(v) ? (v as string[]) : []])),
       deps: depDecls(manifest, ws).map((d) => (d.path?.startsWith('@ws/') ? { ...d, path: joinPath('', d.path.slice(4)) } : d.path !== undefined ? { ...d, path: joinPath(dir, d.path) } : d)),
       lockDeps: lockDepsOf(lockByKey.get(lockKey(name, version))),

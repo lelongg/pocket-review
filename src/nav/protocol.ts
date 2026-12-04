@@ -64,6 +64,7 @@ export interface RefTarget {
 }
 
 export interface Hover {
+  path?: string
   signature: string
   docs?: string
 }

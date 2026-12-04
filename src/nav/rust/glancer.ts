@@ -116,7 +116,7 @@ function kindFromLine(text: string, col: number, name: string): SymbolKind {
   return 'variable'
 }
 
-function hoverText(h: unknown): { signature: string; docs?: string } | undefined {
+function hoverText(h: unknown): { path?: string; signature: string; docs?: string } | undefined {
   const c = (h as { contents?: unknown } | null)?.contents
   let md = ''
   if (typeof c === 'string') md = c
@@ -125,9 +125,10 @@ function hoverText(h: unknown): { signature: string; docs?: string } | undefined
   if (!md.trim()) return undefined
   const fence = /```\w*\n([\s\S]*?)```/.exec(md)
   if (!fence) return { signature: md.trim().split('\n')[0], docs: md.trim().split('\n').slice(1).join('\n').trim() || undefined }
-  const signature = fence[1].trim()
+  const decl = fence[1].trim()
+  const split = /^([\w:<>]+(?:::[\w<>]+)+)\n\n([\s\S]+)$/.exec(decl)
   const docs = (md.slice(0, fence.index) + md.slice(fence.index + fence[0].length)).replace(/^\s*---\s*$/gm, '').trim()
-  return { signature, docs: docs || undefined }
+  return { path: split?.[1], signature: split ? split[2].trim() : decl, docs: docs || undefined }
 }
 
 export class GlancerProvider implements NavProvider {

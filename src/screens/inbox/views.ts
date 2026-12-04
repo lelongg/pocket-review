@@ -78,3 +78,20 @@ export function useInboxViews() {
   )
   return { views, setViews, add, update, remove, restoreDefaults }
 }
+
+const DRAFTS = 'pocket-review.inbox-drafts'
+
+export function useDrafts() {
+  const [drafts, setDrafts] = useState<Record<string, InboxFilters>>(() => {
+    const raw = read<Record<string, Partial<InboxFilters>>>(DRAFTS) ?? {}
+    return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, normalizeFilters(v)]))
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(DRAFTS, JSON.stringify(drafts))
+    } catch {
+      return
+    }
+  }, [drafts])
+  return [drafts, setDrafts] as const
+}

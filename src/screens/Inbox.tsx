@@ -13,7 +13,7 @@ import { InboxRow, InboxRowSkeleton } from './InboxRow'
 import { activeCount, viewQuery, type MeFilter } from './inbox/filters'
 import { InboxFilterBar } from './inbox/InboxFilterBar'
 import { groupPulls, type PullGroup } from './inbox/grouping'
-import { useInboxViews } from './inbox/views'
+import { useDrafts, useInboxViews, type InboxView } from './inbox/views'
 import { ViewSheet } from './inbox/ViewSheet'
 import { TabsSheet } from './inbox/TabsSheet'
 import type { InboxFilters } from './inbox/filters'
@@ -62,9 +62,19 @@ export function Inbox() {
   const [stored, setActive] = useState<string>(loadActive)
   const view = shown.find((v) => v.id === stored) ?? shown[0] ?? views[0]
   const active = view.id
-  const filters = view.filters
-  const setFilters = (f: InboxFilters) => updateView(view.id, { filters: f })
-  const current = useInbox(shown.map((v) => ({ id: v.id, query: viewQuery(v.filters) })))
+  const [drafts, setDrafts] = useDrafts()
+  const live = (v: InboxView) => drafts[v.id] ?? v.filters
+  const filters = live(view)
+  const setFilters = (f: InboxFilters) => setDrafts((d) => ({ ...d, [view.id]: f }))
+  const saveFilters = () => {
+    updateView(view.id, { filters })
+    setDrafts((d) => {
+      const next = { ...d }
+      delete next[view.id]
+      return next
+    })
+  }
+  const current = useInbox(shown.map((v) => ({ id: v.id, query: viewQuery(live(v)) })))
   const [viewSheet, setViewSheet] = useState<'new' | 'edit' | null>(null)
 
   useEffect(() => {
@@ -145,7 +155,7 @@ export function Inbox() {
             <Icon name="edit" size={16} />
           </button>
         </nav>
-        <InboxFilterBar key={view.id} filters={filters} onChange={setFilters} inbox={data?.pulls} />
+        <InboxFilterBar key={view.id} filters={filters} saved={view.filters} onChange={setFilters} onSave={saveFilters} inbox={data?.pulls} />
       </TopBar>
 
       <PullToRefresh onRefresh={() => current.refetch()}>

@@ -239,6 +239,26 @@ function segments(lines: DiffLine[], flip: boolean): Segment[] {
   return out
 }
 
+function alignChange(change: DiffLine[], pair: Map<number, number> | undefined): [DiffLine[], DiffLine[]][] {
+  const olds = change.filter((l) => l.kind === 'del')
+  const news = change.filter((l) => l.kind === 'add')
+  const at = new Map(news.map((l, k) => [l.index, k]))
+  const out: [DiffLine[], DiffLine[]][] = []
+  let o = 0
+  let n = 0
+  for (let k = 0; k < olds.length; k++) {
+    const m = pair?.get(olds[k].index)
+    const j = m == null ? undefined : at.get(m)
+    if (j == null || j < n) continue
+    if (k > o || j > n) out.push([olds.slice(o, k), news.slice(n, j)])
+    out.push([[olds[k]], [news[j]]])
+    o = k + 1
+    n = j + 1
+  }
+  if (o < olds.length || n < news.length) out.push([olds.slice(o), news.slice(n)])
+  return out
+}
+
 function Block({ children }: { children: ReactNode }) {
   return <div className="dl-block">{children}</div>
 }
@@ -755,8 +775,12 @@ export function DiffView({
                   return (
                     <Fragment key={seg.change[0].index}>
                       <div className={`dl-change${seg.change.some((l) => l.kind === 'del') && seg.change.some((l) => l.kind === 'add') ? ' dl-change-mod' : ''}`}>
-                        <div className="dl-side dl-side-old">{seg.change.filter((l) => l.kind === 'del').map(row)}</div>
-                        <div className="dl-side dl-side-new">{seg.change.filter((l) => l.kind === 'add').map(row)}</div>
+                        {alignChange(seg.change, sem?.pair).map(([olds, news]) => (
+                          <div key={(olds[0] ?? news[0]).index} className="dl-pair">
+                            <div className="dl-side dl-side-old">{olds.map(row)}</div>
+                            <div className="dl-side dl-side-new">{news.map(row)}</div>
+                          </div>
+                        ))}
                       </div>
                       {seg.change.flatMap(renderAfter)}
                     </Fragment>

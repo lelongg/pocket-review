@@ -59,14 +59,18 @@ class Host {
 let host: Host | null = null
 const getHost = () => (host ??= new Host())
 
-let supported: Promise<boolean> | null = null
+let problems: Promise<string[]> | null = null
+
+export function lspProblems(): Promise<string[]> {
+  if (typeof WebAssembly === 'undefined' || !('Suspending' in WebAssembly)) return Promise.resolve(['this browser lacks WebAssembly JSPI'])
+  problems ??= getHost()
+    .ask<string[]>({ t: 'support' })
+    .catch((e: Error) => [e.message || 'language server host failed'])
+  return problems
+}
 
 export function lspSupported(): Promise<boolean> {
-  if (typeof WebAssembly === 'undefined' || !('Suspending' in WebAssembly)) return Promise.resolve(false)
-  supported ??= getHost()
-    .ask<boolean>({ t: 'support' })
-    .catch(() => false)
-  return supported
+  return lspProblems().then((p) => !p.length)
 }
 
 export function lspExec(cmd: string, args: string[]): Promise<{ stdout: Uint8Array; stderr: Uint8Array; exitCode: number | null }> {

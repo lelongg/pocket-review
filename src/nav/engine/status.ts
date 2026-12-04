@@ -9,7 +9,7 @@ export interface StageProgress {
 }
 
 export interface StatusReporter {
-  set(state: EngineState): void
+  set(state: EngineState, detail?: string): void
   progress(p: StageProgress): void
 }
 
@@ -22,10 +22,10 @@ export function statusReporter(host: ProviderHost, id: string, label: string, la
     timer = null
     if (last) host.status?.(last)
   }
-  const set = (state: EngineState) => {
+  const set = (state: EngineState, detail?: string) => {
     if (state !== 'download') bytes.clear()
-    if (last?.state === state && state !== 'download') return
-    last = { id, label, langs, state }
+    if (last?.state === state && last.detail === detail && state !== 'download') return
+    last = { id, label, langs, state, detail }
     flush()
   }
   return {

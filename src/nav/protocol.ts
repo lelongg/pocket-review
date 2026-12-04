@@ -135,6 +135,7 @@ export interface EngineStatus {
   state: EngineState
   loaded?: number
   total?: number
+  detail?: string
 }
 
 export interface InitParams {

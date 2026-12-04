@@ -1,5 +1,5 @@
 import type { NavProvider, ProviderHost } from '../engine/provider.ts'
-import { lspCached, lspPack, lspSupported, startLspServer, type LspConnection } from '../lsp/index.ts'
+import { lspCached, lspPack, lspProblems, lspSupported, startLspServer, type LspConnection } from '../lsp/index.ts'
 import { statusReporter, type StatusReporter } from '../engine/status.ts'
 import { planWorkspace } from './cargo.ts'
 import type { ChangedFile, InitParams, WarmMode, LangId, Loc, PeekResult, RefGroup, RefTarget, References, Resolution, Side, SymbolKind, TapRequest } from '../protocol.ts'
@@ -234,8 +234,10 @@ export class GlancerProvider implements NavProvider {
   }
 
   private async start(root: string, key: string, paths: string[], file: string): Promise<Session | null> {
-    if (!(await lspSupported())) {
+    const problems = await lspProblems()
+    if (problems.length) {
       this.disabled.add(key)
+      this.status.set('failed', problems.join(', '))
       return null
     }
     const side = this.deps.host.side('RIGHT')
@@ -273,9 +275,14 @@ export class GlancerProvider implements NavProvider {
     })
     let markReady!: (ok: boolean) => void
     const session: Session = { key, root, conn, ready: new Promise((r) => (markReady = r)), isReady: false, opened: new Set() }
-    const timer = setTimeout(() => markReady(false), READY_TIMEOUT_MS)
+    const timer = setTimeout(() => {
+      markReady(false)
+      if (this.current === session && !session.isReady) this.status.set('failed', `still indexing after ${READY_TIMEOUT_MS / 60000} min`)
+    }, READY_TIMEOUT_MS)
     conn.onNotification((method, params) => {
-      if (method === 'rust-glancer/activeWorkspaceChanged') this.log(`workspace ${(params as { state?: string })?.state} ${Date.now() - t0} ms`)
+      const state = method === 'rust-glancer/activeWorkspaceChanged' ? (params as { state?: string })?.state : undefined
+      if (state) this.log(`workspace ${state} ${Date.now() - t0} ms`)
+      if (state && state !== 'ready' && !session.isReady && this.current === session) this.status.set(/fail|error/i.test(state) ? 'failed' : 'indexing', state)
       if (method === 'rust-glancer/activeWorkspaceChanged' && (params as { state?: string })?.state === 'ready' && !session.isReady) {
         clearTimeout(timer)
         session.isReady = true
@@ -294,7 +301,8 @@ export class GlancerProvider implements NavProvider {
         this.current = null
         this.session = null
         this.disabled.add(key)
-        this.status.set('failed')
+        const last = e.stderr.trim().split('\n').pop()?.slice(0, 160)
+        this.status.set('failed', `exited${e.code !== null ? ` with code ${e.code}` : ''}${last ? `: ${last}` : ''}`)
       }
     })
     const rootUri = guestUri('/rg/work')
@@ -322,7 +330,10 @@ export class GlancerProvider implements NavProvider {
     if (!this.headSha || isExternal(file)) return this.session ?? null
     const paths = await this.waitForTree()
     const root = this.rootFor(paths, file)
-    if (root === null) return null
+    if (root === null) {
+      this.status.set('failed', paths.length ? 'no Cargo.toml above this file' : 'repository tree not loaded')
+      return null
+    }
     const key = `${this.owner}/${this.repo}@${this.headSha}:${root}`
     if (this.disabled.has(key)) return null
     if (this.sessionKey !== key) {
@@ -334,7 +345,7 @@ export class GlancerProvider implements NavProvider {
       this.session = this.start(root, key, paths, file).catch((e) => {
         this.log(`start failed: ${e instanceof Error ? e.message : e}`)
         this.disabled.add(key)
-        if (this.sessionKey === key) this.status.set('failed')
+        if (this.sessionKey === key) this.status.set('failed', e instanceof Error ? e.message : String(e))
         if (this.sessionKey === key) this.session = null
         return null
       })

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { SECTIONS, sectionQuery, useInbox, useSearchPulls, type SectionId } from '../api/inbox'
 import { useViewer } from '../api/viewer'
@@ -15,6 +15,8 @@ import { InboxFilterBar } from './inbox/InboxFilterBar'
 import { groupPulls, type PullGroup } from './inbox/grouping'
 import { useInboxViews } from './inbox/views'
 import { ViewSheet } from './inbox/ViewSheet'
+import { TabsSheet } from './inbox/TabsSheet'
+import { orderTabs, useTabLayout } from './inbox/tabs'
 import type { InboxFilters } from './inbox/filters'
 import './Inbox.css'
 
@@ -55,8 +57,16 @@ function GroupSection({ group: g, folded, onToggle }: { group: PullGroup; folded
 
 export function Inbox() {
   const viewer = useViewer()
-  const { views, add: addView, update: updateView, remove: removeView, move: moveView } = useInboxViews()
-  const [active, setActive] = useState<string>(loadActive)
+  const { views, add: addView, update: updateView, remove: removeView } = useInboxViews()
+  const [layout, setLayout] = useTabLayout()
+  const [tabsSheet, setTabsSheet] = useState(false)
+  const allTabs = orderTabs(
+    [...SECTIONS.map((s) => ({ id: s.id, label: s.label, view: false })), ...views.map((v) => ({ id: v.id, label: v.name, view: true }))],
+    layout.order,
+  )
+  const shownTabs = allTabs.filter((t) => !layout.hidden.includes(t.id))
+  const [stored, setActive] = useState<string>(loadActive)
+  const active = shownTabs.some((t) => t.id === stored) ? stored : (shownTabs[0]?.id ?? 'review')
   const view = views.find((v) => v.id === active) ?? null
   const section: SectionId = view ? view.base : SECTIONS.some((s) => s.id === active) ? (active as SectionId) : 'review'
   const [loose, setLoose] = useInboxFilters()
@@ -96,7 +106,7 @@ export function Inbox() {
 
   const current = view ? viewQ : inbox
   const data = view ? viewQ.data : inbox.data?.[section]
-  const groups = useMemo(() => (data ? groupPulls(data.pulls, filters.group) : undefined), [data, filters.group])
+  const groups = data ? groupPulls(data.pulls, filters.group) : undefined
   const filtersOn = !!view || !!filterQuery(filters) || filters.sort !== 'updated'
   usePrefetchPulls(unfiltered.data?.review.pulls)
 
@@ -120,7 +130,23 @@ export function Inbox() {
         }
       >
         <nav className="inbox-tabs" role="tablist">
-          {SECTIONS.map((s) => {
+          {shownTabs.map((t) => {
+            if (t.view) {
+              const v = views.find((x) => x.id === t.id)!
+              return (
+                <button
+                  key={v.id}
+                  role="tab"
+                  aria-selected={active === v.id}
+                  className={`inbox-tab is-view ${active === v.id ? 'is-active' : ''}`}
+                  onClick={() => (active === v.id ? setViewSheet('edit') : select(v.id))}
+                >
+                  {v.name}
+                  {active === v.id && viewQ.data && <span className="badge">{viewQ.data.count > 99 ? '99+' : viewQ.data.count}</span>}
+                </button>
+              )
+            }
+            const s = SECTIONS.find((x) => x.id === t.id)!
             const count = inbox.data?.[s.id].count
             return (
               <button
@@ -137,20 +163,11 @@ export function Inbox() {
               </button>
             )
           })}
-          {views.map((v) => (
-            <button
-              key={v.id}
-              role="tab"
-              aria-selected={active === v.id}
-              className={`inbox-tab is-view ${active === v.id ? 'is-active' : ''}`}
-              onClick={() => (active === v.id ? setViewSheet('edit') : select(v.id))}
-            >
-              {v.name}
-              {active === v.id && viewQ.data && <span className="badge">{viewQ.data.count > 99 ? '99+' : viewQ.data.count}</span>}
-            </button>
-          ))}
           <button type="button" className="inbox-tab inbox-tab-add" aria-label="Save as a view" title="Save as a view" onClick={() => setViewSheet('new')}>
             <Icon name="plus" size={18} />
+          </button>
+          <button type="button" className="inbox-tab inbox-tab-add" aria-label="Arrange tabs" title="Arrange tabs" onClick={() => setTabsSheet(true)}>
+            <Icon name="edit" size={16} />
           </button>
         </nav>
         <InboxFilterBar key={view?.id ?? 'loose'} filters={filters} onChange={setFilters} inbox={unfiltered.data} />
@@ -188,6 +205,8 @@ export function Inbox() {
         </main>
       </PullToRefresh>
 
+      <TabsSheet open={tabsSheet} tabs={allTabs} layout={layout} onChange={setLayout} onClose={() => setTabsSheet(false)} />
+
       {viewSheet && (
         <ViewSheet
           open
@@ -201,9 +220,8 @@ export function Inbox() {
           }}
           onDelete={viewSheet === 'edit' && view ? () => {
             removeView(view.id)
-            select(view.base)
+            select(shownTabs.find((t) => t.id !== view.id)?.id ?? view.base)
           } : undefined}
-          onMove={viewSheet === 'edit' && view ? (dir) => moveView(view.id, dir) : undefined}
         />
       )}
 

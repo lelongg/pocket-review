@@ -37,17 +37,5 @@ export function useInboxViews() {
   }, [])
   const update = useCallback((id: string, patch: Partial<InboxView>) => setViews((cur) => cur.map((v) => (v.id === id ? { ...v, ...patch } : v))), [])
   const remove = useCallback((id: string) => setViews((cur) => cur.filter((v) => v.id !== id)), [])
-  const move = useCallback(
-    (id: string, dir: -1 | 1) =>
-      setViews((cur) => {
-        const i = cur.findIndex((v) => v.id === id)
-        const j = i + dir
-        if (i < 0 || j < 0 || j >= cur.length) return cur
-        const next = [...cur]
-        ;[next[i], next[j]] = [next[j], next[i]]
-        return next
-      }),
-    [],
-  )
-  return { views, add, update, remove, move }
+  return { views, add, update, remove }
 }

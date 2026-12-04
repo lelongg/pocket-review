@@ -226,13 +226,26 @@ export class GlancerProvider implements NavProvider {
       if (!tar || tar.length < 1024) return
       const cache = await openCache(INDEX_CACHE)
       if (!cache) return
-      const keys = await cache.keys()
+      const keys = (await cache.keys()).filter((k) => !k.url.includes('?duration='))
       const key = this.indexKey(session.root)
-      for (const k of keys.filter((k) => k.url !== key).slice(0, Math.max(0, keys.length - 4))) await cache.delete(k)
+      for (const k of keys.filter((k) => k.url !== key).slice(0, Math.max(0, keys.length - 4))) {
+        await cache.delete(k)
+        for (const d of ['warm', 'cold']) await cache.delete(`${k.url}?duration=${d}`)
+      }
       await cache.put(key, new Response(await gzip(tar)))
     } catch (e) {
       this.log(`index not saved: ${e instanceof Error ? e.message : e}`)
     }
+  }
+
+  private async loadDuration(key: string): Promise<number | undefined> {
+    const hit = await (await openCache(INDEX_CACHE))?.match(key).catch(() => undefined)
+    const ms = hit ? Number(await hit.text()) : NaN
+    return Number.isFinite(ms) && ms > 0 ? ms : undefined
+  }
+
+  private async saveDuration(key: string, ms: number) {
+    await (await openCache(INDEX_CACHE))?.put(key, new Response(String(ms))).catch(() => undefined)
   }
 
   private async start(root: string, key: string, paths: string[], file: string): Promise<Session | null> {
@@ -304,11 +317,21 @@ export class GlancerProvider implements NavProvider {
     let phase = ''
     let percent: number | undefined
     let indexingSince = 0
+    const durationKey = `${this.indexKey(root)}?duration=${cached ? 'warm' : 'cold'}`
+    const previous = await this.loadDuration(durationKey)
+    const clock = (ms: number) => {
+      const secs = Math.round(ms / 1000)
+      return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
+    }
     const showIndexing = () => {
       if (this.current !== session || session.isReady || !indexingSince) return
-      const secs = Math.round((Date.now() - indexingSince) / 1000)
-      const elapsed = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
-      this.status.note('indexing', [phase, percent !== undefined ? `${percent}%` : '', elapsed].filter(Boolean).join(', '), percent)
+      const spent = Date.now() - indexingSince
+      const estimate = percent === undefined && previous ? Math.min(95, Math.round((spent / previous) * 100)) : undefined
+      const parts = [
+        percent !== undefined ? `${percent}%` : estimate !== undefined ? `about ${estimate}%` : phase,
+        previous ? `${clock(spent)} of about ${clock(previous)}` : clock(spent),
+      ]
+      this.status.note('indexing', parts.filter(Boolean).join(', '), percent ?? estimate)
     }
     const ticker = setInterval(showIndexing, 1000)
     const timer = setTimeout(() => markReady(false), READY_TIMEOUT_MS)
@@ -361,6 +384,7 @@ export class GlancerProvider implements NavProvider {
       markReady(true)
       if (this.current === session) this.status.set('ready')
       this.log(`ready ${Date.now() - t0} ms after start`)
+      if (indexingSince) void this.saveDuration(durationKey, Date.now() - indexingSince)
       setTimeout(() => void this.saveIndex(session), 5000)
       setTimeout(() => void this.saveIndex(session), 180000)
     })

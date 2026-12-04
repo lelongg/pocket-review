@@ -92,7 +92,7 @@ export function FileList({
         onClick={() => onOpen(index)}
         onKeyDown={(e) => e.key === 'Enter' && onOpen(index)}
       >
-        <StatusIcon status={file.status} />
+        <StatusIcon status={file.status} size={16} />
         <div className="flist-name">
           <span className="flist-base">{splitPath(file.filename).base}</span>
           <span className="flist-stats">

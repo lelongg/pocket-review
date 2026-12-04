@@ -1,9 +1,12 @@
-import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BottomSheet } from '../components/BottomSheet'
 import { Icon } from '../components/Icon'
-import type { IndexProgress, LangId, Loc, PeekResult, RefGroup, RefHit, References, Resolution, Side, SymbolKind, TapRequest } from './protocol'
-import { family, isKeyword, TOKEN_RE } from './words'
+import { CodeText, CodeView } from '../screens/files/CodeView'
+import { codeSource, useCodeHtml, type CodeSource } from '../screens/files/codeSource'
+import type { CodeTap } from './index'
+import type { Hover, IndexProgress, LangId, Loc, RefGroup, RefHit, References, Resolution, Side, SymbolKind, TapRequest } from './protocol'
 import './NavSheet.css'
+import '../screens/files/syntax/syntax.css'
 
 export interface SymbolView {
   kind: 'symbol'
@@ -24,9 +27,7 @@ export interface PeekView {
   line: number
   column?: number
   endColumn?: number
-  before: number
-  after: number
-  data?: PeekResult
+  src?: CodeSource
   error?: string
 }
 
@@ -38,11 +39,11 @@ export interface NavActions {
   inPr(side: Side, path: string): boolean
   open(loc: Target, peek?: boolean): void
   goTo(side: Side, path: string, line: number): void
-  tap(tap: TapRequest): void
+  tap(tap: CodeTap): boolean
+  source(side: Side, path: string): Promise<CodeSource>
   back(): void
   close(): void
   setTab(key: number, tab: 'def' | 'refs'): void
-  more(view: PeekView, dir: 'up' | 'down'): void
   retry(view: SymbolView): void
 }
 
@@ -88,37 +89,47 @@ function PathLabel({ path, line }: { path: string; line?: number }) {
   )
 }
 
-function Highlight({ text, from, to }: { text: string; from?: number; to?: number }) {
-  if (from === undefined || to === undefined || to <= from || from >= text.length) return <>{text || ' '}</>
-  return (
-    <>
-      {text.slice(0, from)}
-      <mark className="nav-mark">{text.slice(from, to)}</mark>
-      {text.slice(to)}
-    </>
-  )
+function useSource(actions: NavActions, side: Side, path: string): CodeSource | null {
+  const [state, setState] = useState<{ id: string; src: CodeSource | null } | null>(null)
+  const id = `${side}:${path}`
+  useEffect(() => {
+    let alive = true
+    actions.source(side, path).then(
+      (src) => alive && setState({ id, src }),
+      () => alive && setState({ id, src: null }),
+    )
+    return () => {
+      alive = false
+    }
+  }, [actions, side, path, id])
+  return state?.id === id ? state.src : null
 }
 
-function dedent(lines: string[]): { lines: string[]; cut: number } {
+function indentOf(lines: string[]): number {
   let cut = Infinity
   for (const l of lines) {
     if (!l.trim()) continue
-    const m = l.match(/^[ \t]*/)![0].length
-    cut = Math.min(cut, m)
+    cut = Math.min(cut, l.match(/^[ \t]*/)![0].length)
   }
-  if (!Number.isFinite(cut)) cut = 0
-  return { lines: lines.map((l) => l.slice(cut)), cut }
+  return Number.isFinite(cut) ? cut : 0
 }
 
-function Snippet({ loc }: { loc: Loc }) {
+function Snippet({ loc, actions }: { loc: Loc; actions: NavActions }) {
+  const src = useSource(actions, loc.side, loc.path)
+  const html = useCodeHtml(src)
   if (!loc.snippet.lines.length) return null
-  const { lines, cut } = dedent(loc.snippet.lines)
+  const rows = loc.snippet.lines.map((text, i) => {
+    const n = loc.snippet.start + i
+    const own = src?.lines[n - 1]
+    return { n, text: own ?? text, html: own !== undefined ? html?.[n - 1] : undefined }
+  })
+  const cut = indentOf(rows.map((r) => r.text))
   return (
-    <div className="nav-snippet">
-      {lines.map((l, i) => (
-        <div className="nav-snippet-line" key={i}>
-          <span className="nav-ln">{loc.snippet.start + i}</span>
-          <code>{i === 0 ? <Highlight text={l} from={loc.column - cut} to={loc.endColumn - cut} /> : l || ' '}</code>
+    <div className="nav-snippet code-hl">
+      {rows.map((r, i) => (
+        <div className="nav-snippet-line" key={r.n}>
+          <span className="nav-ln">{r.n}</span>
+          <CodeText text={r.text} html={r.html} column={i === 0 ? loc.column : undefined} endColumn={i === 0 ? loc.endColumn : undefined} dedent={cut} />
         </div>
       ))}
     </div>
@@ -138,13 +149,30 @@ function ResultCard({ loc, actions }: { loc: Loc; actions: NavActions }) {
           {KIND_LABEL[loc.kind] ?? loc.kind}
           {loc.container ? <> in <span className="mono">{loc.container}</span></> : null}
         </div>
-        <Snippet loc={loc} />
+        <Snippet loc={loc} actions={actions} />
       </button>
       {inPr && (
         <button type="button" className="icon-btn nav-peek-btn" aria-label="Peek" onClick={() => actions.open(loc, true)}>
           <Icon name="eye" size={20} />
         </button>
       )}
+    </div>
+  )
+}
+
+const HOVER_EXT: Record<LangId, string> = { typescript: 'ts', tsx: 'tsx', javascript: 'js', rust: 'rs', nix: 'nix', nu: 'nu' }
+
+function HoverCard({ hover, lang }: { hover: Hover; lang: LangId }) {
+  const src = useMemo(() => codeSource('hover', `hover.${HOVER_EXT[lang]}`, hover.signature), [hover.signature, lang])
+  const html = useCodeHtml(src)
+  return (
+    <div className="nav-hover">
+      {html ? (
+        <pre className="nav-hover-sig code-hl" dangerouslySetInnerHTML={{ __html: html.join('\n') }} />
+      ) : (
+        <pre className="nav-hover-sig">{hover.signature}</pre>
+      )}
+      {hover.docs && <p className="nav-hover-docs">{hover.docs}</p>}
     </div>
   )
 }
@@ -166,6 +194,7 @@ function DefinitionTab({ view, actions }: { view: SymbolView; actions: NavAction
   const singleInPr = single && actions.inPr(single.side, single.path)
   return (
     <div className="nav-list">
+      {res.hover && <HoverCard hover={res.hover} lang={res.lang} />}
       {single && singleInPr && (
         <button type="button" className="btn btn-primary btn-block nav-go" onClick={() => actions.goTo(single.side, single.path, single.line)}>
           Go to definition
@@ -195,30 +224,31 @@ function DefinitionTab({ view, actions }: { view: SymbolView; actions: NavAction
   )
 }
 
-function RefLine({ hit, onClick }: { hit: RefHit; onClick: () => void }) {
-  const lead = hit.text.match(/^[ \t]*/)![0].length
-  const text = hit.text.slice(lead)
+function RefLine({ hit, src, html, onClick }: { hit: RefHit; src: CodeSource | null; html: string[] | null; onClick: () => void }) {
+  const own = src?.lines[hit.line - 1]
+  const text = own ?? hit.text
+  const lead = text.match(/^[ \t]*/)![0].length
   return (
     <button type="button" className={`nav-ref${hit.isDefinition ? ' nav-ref-def' : ''}`} onClick={onClick}>
       <span className="nav-ln">{hit.line}</span>
-      <code>
-        <Highlight text={text} from={hit.column - lead} to={hit.endColumn - lead} />
-      </code>
+      <CodeText text={text} html={own !== undefined ? html?.[hit.line - 1] : undefined} column={hit.column} endColumn={hit.endColumn} dedent={lead} />
     </button>
   )
 }
 
 function RefGroupView({ group, side, actions }: { group: RefGroup; side: Side; actions: NavActions }) {
   const inPr = actions.inPr(side, group.path)
+  const src = useSource(actions, side, group.path)
+  const html = useCodeHtml(src)
   return (
-    <section className="nav-ref-group">
+    <section className="nav-ref-group code-hl">
       <header className="nav-ref-head">
         <PathLabel path={group.path} />
         {inPr && <span className="nav-chip nav-chip-pr">In PR</span>}
         <span className="badge">{group.hits.length}</span>
       </header>
       {group.hits.map((h) => (
-        <RefLine key={`${h.line}:${h.column}`} hit={h} onClick={() => actions.open({ side, path: group.path, line: h.line, column: h.column, endColumn: h.endColumn })} />
+        <RefLine key={`${h.line}:${h.column}`} hit={h} src={src} html={html} onClick={() => actions.open({ side, path: group.path, line: h.line, column: h.column, endColumn: h.endColumn })} />
       ))}
     </section>
   )
@@ -269,25 +299,9 @@ function SymbolBody({ view, actions }: { view: SymbolView; actions: NavActions }
 }
 
 function PeekBody({ view, actions }: { view: PeekView; actions: NavActions }) {
-  const targetRef = useRef<HTMLDivElement>(null)
-  const scrolled = useRef(false)
-  useEffect(() => {
-    if (view.data && !scrolled.current && targetRef.current) {
-      scrolled.current = true
-      targetRef.current.scrollIntoView({ block: 'center' })
-    }
-  }, [view.data])
   if (view.error) return <div className="nav-empty fg-danger">{view.error}</div>
-  if (!view.data) return <Loading label="Loading file…" />
-  const { lines, start, total, lang } = view.data
+  if (!view.src) return <Loading label="Loading file…" />
   const inPr = actions.inPr(view.side, view.path)
-  const onClick = (e: MouseEvent<HTMLDivElement>) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-c]')
-    if (!el) return
-    const row = el.closest<HTMLElement>('[data-l]')
-    if (!row) return
-    actions.tap({ path: view.path, side: view.side, line: Number(row.dataset.l), column: Number(el.dataset.c), word: el.textContent ?? '' })
-  }
   return (
     <>
       {inPr && (
@@ -296,55 +310,9 @@ function PeekBody({ view, actions }: { view: PeekView; actions: NavActions }) {
           <Icon name="chevronRight" size={18} />
         </button>
       )}
-      <div className="nav-peek">
-        {start > 1 && (
-          <button type="button" className="nav-more" onClick={() => actions.more(view, 'up')}>
-            Show more above
-          </button>
-        )}
-        <div className="nav-peek-code" onClick={onClick}>
-          {lines.map((text, i) => {
-            const n = start + i
-            const isTarget = n === view.line
-            return (
-              <div key={n} data-l={n} ref={isTarget ? targetRef : undefined} className={`nav-peek-line${isTarget ? ' target' : ''}`}>
-                <span className="nav-ln">{n}</span>
-                <code>{lang ? <Tokens text={text} lang={lang} mark={isTarget ? [view.column, view.endColumn] : undefined} /> : text || ' '}</code>
-              </div>
-            )
-          })}
-        </div>
-        {start + lines.length - 1 < total && (
-          <button type="button" className="nav-more" onClick={() => actions.more(view, 'down')}>
-            Show more below
-          </button>
-        )}
-      </div>
+      <CodeView src={view.src} side={view.side} focus={{ line: view.line, column: view.column, endColumn: view.endColumn }} onCodeTap={actions.tap} />
     </>
   )
-}
-
-function Tokens({ text, lang, mark }: { text: string; lang: LangId; mark?: [number | undefined, number | undefined] }) {
-  if (!text) return <> </>
-  const re = new RegExp(TOKEN_RE[family(lang)].source, 'g')
-  const out: ReactNode[] = []
-  let last = 0
-  for (const m of text.matchAll(re)) {
-    const i = m.index ?? 0
-    if (i > last) out.push(text.slice(last, i))
-    const word = m[0]
-    const marked = mark && mark[0] === i
-    if (isKeyword(lang, word) || (i > 0 && /[\d]/.test(text[i - 1]))) out.push(word)
-    else
-      out.push(
-        <span key={i} data-c={i} className={`nav-tok${marked ? ' nav-mark' : ''}`}>
-          {word}
-        </span>,
-      )
-    last = i + word.length
-  }
-  if (last < text.length) out.push(text.slice(last))
-  return <>{out}</>
 }
 
 function ProgressBar({ progress }: { progress?: IndexProgress }) {
@@ -379,6 +347,7 @@ function Title({ view, depth, actions }: { view: NavView; depth: number; actions
       <div className="nav-title-text">
         <span className="nav-title-name mono">{name}</span>
         {kind && <span className="nav-chip">{KIND_LABEL[kind] ?? kind}</span>}
+        {view.res?.via === 'lsp' && <span className="nav-chip nav-chip-pr">LSP</span>}
         {view.res && !view.res.precise && view.res.candidates.length > 0 && <span className="nav-chip nav-chip-warn">candidates</span>}
       </div>
     )

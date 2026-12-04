@@ -2,7 +2,26 @@
 
 A mobile-first web app to review GitHub pull requests from your phone: inbox of PRs waiting for you, one-file-at-a-time diff reader with swipe navigation and syntax highlighting, inline and range comments with suggestions, a pending review that survives reloads, approve / request changes, thread resolution and merging. It installs as a PWA ("Add to Home Screen").
 
-The app is a static single-page app that talks to `api.github.com` directly from the browser. The only server-side piece is the OAuth code exchange at `/api/oauth`, because GitHub does not allow that exchange from a browser (no CORS on `github.com/login/oauth/access_token`) and it needs the client secret. The token is then kept in the browser's `localStorage` only.
+The app is a static single-page app that talks to `api.github.com` directly from the browser. The server-side pieces are two small relays:
+
+- `/api/oauth` does the OAuth code exchange, because GitHub does not allow that exchange from a browser (no CORS on `github.com/login/oauth/access_token`) and it needs the client secret. The token is then kept in the browser's `localStorage` only.
+- `/api/logs` fetches a GitHub Actions job log with the token the browser sends, because the log download redirects to blob storage that does not send CORS headers. It stores nothing and only forwards `GET /repos/{owner}/{repo}/actions/jobs/{id}/logs`.
+
+Tapping a check run on a pull request opens a check screen: status and duration, annotations that jump to the line in the diff, the check's summary, and for GitHub Actions the job log split by step with ANSI colours, failing steps opened, jump between errors, search, line wrapping, copy of a step's log, and re-run of the failed jobs or of the job.
+
+## Offline and instant start
+
+Every GitHub response the app fetches is also written to IndexedDB, one entry per query, so screens open from that copy straight away and refresh in the background. Restoring is lazy (a query reads its own entry the first time it runs), which keeps start-up cheap even with many cached file contents. Entries are tied to a hash of the current token, expire after 14 days and are evicted least-recently-used first once they exceed a budget of 30 % of the storage quota (capped at 200 MB); everything is wiped on sign-out. The app asks the browser for persistent storage so iOS and Android do not evict it under pressure.
+
+The app considers itself offline when the browser says so or when a request to GitHub fails at the network level; it then probes `api.github.com/rate_limit` every 15 s and shows an "Offline" chip in the top bar until a request goes through.
+
+Pull requests waiting for your review (up to 12) are downloaded in the background once the inbox loads: details, files, comments, threads, reviews, viewed state and, unless Data Saver or a 2G connection is on, the head and base contents of each changed file (up to 80 files, skipping files with more than 4,000 changed lines). A pull request is only fetched again when its `updatedAt` changes, and file contents already stored are never downloaded twice.
+
+Comments, replies, line comments and reviews go through an outbox kept in `localStorage`. Each one is written there before the request starts and removed only once GitHub has answered, so nothing is lost if the network drops or the tab is closed mid-send. When offline the item just waits; it is sent in order when the connection returns (one tab at a time, guarded by a Web Lock). If a request may have reached GitHub without an answer (network error or 5xx after sending), the app first lists the pull request's comments or reviews and looks for one by you with the same text before trying again, so nothing is posted twice. Items GitHub rejects (for example a review on lines that are no longer in the diff) stay in the outbox, reachable from the chip in the top bar, with Retry, Back to drafts, Copy and Discard.
+
+## Reviewing only what changed
+
+The Files tab has a scope picker above the file list. "Since your last review" finds the commit your latest submitted review was made on and shows only the files and hunks that changed between it and the head. When the branch still contains that commit, the diff comes from GitHub's compare API, limited to the files the pull request touches so that merges from the base branch stay out of the way. When the branch was force-pushed or rebased, the reviewed commit is no longer an ancestor of the head, so the app compares each file of the pull request between the two trees itself and builds the hunks in the browser. The same picker selects a single commit or a range of commits. Comments can still be written on new lines while the range ends at the head; ranges that end on an older commit are read-only, because GitHub anchors review comments to the pull request diff.
 
 ## Deploying on Cloudflare
 
@@ -21,7 +40,11 @@ Connect the repository as a Pages project with build command `npm run build`, ou
 
 If the OAuth endpoint is missing or not configured, the sign-in screen falls back to a personal access token (classic with `repo` and `read:org`, or fine-grained with Pull requests read/write and Contents, Commit statuses, Checks read).
 
-`VITE_OAUTH_ENDPOINT` can point the app at a token exchange endpoint hosted elsewhere (default `./api/oauth`).
+`VITE_OAUTH_ENDPOINT` can point the app at a token exchange endpoint hosted elsewhere (default `./api/oauth`), and `VITE_LOGS_ENDPOINT` does the same for the log relay (default `./api/logs`).
+
+## Folding
+
+The diff reader folds code along its syntax. TypeScript, JavaScript, Rust, Nix and Nushell files are parsed with the tree-sitter grammars already shipped for code navigation; any bracketed node (blocks, bodies, objects, lists, argument lists, closures, attrsets), Nix `let … in`, JSX elements, switch cases and runs of comment lines become foldable. Other languages fall back to the highlighted output: brackets outside strings and comments, comment runs, indentation for Python, YAML, Haskell, Elm and F#, and headings and fences for Markdown. A folded block shows how many lines it hides and flags any added or removed lines and review comments inside it, so a change is never hidden silently. Jumping to a line or selecting lines inside a fold unfolds it.
 
 ## Development
 
@@ -32,9 +55,38 @@ npm run dev
 
 `npm run build` type-checks and builds to `dist/`. `npx wrangler dev` runs the built app together with the OAuth endpoint.
 
+## Precise TypeScript navigation
+
+Tapping a symbol in a TypeScript or JavaScript file runs the real TypeScript language service (the JavaScript build of TypeScript 6, aliased as `typescript-js`, since TypeScript 7 is native code) in a dedicated web worker, `src/nav/ts/`. Definitions, references and hover are resolved with full type information; whenever the service fails or runs past its time budget the tree-sitter engine answers instead.
+
+- The worker chunk (about 1 MB gzipped) is only downloaded for pull requests that touch TypeScript or JavaScript, two seconds after opening them (never with Save-Data), and the service worker caches it.
+- The program is built lazily from the tapped file: only the files it imports are read, through the same GitHub blob cache as the tree-sitter engine, plus the `.d.ts` files of its tsconfig project. References add the files that contain the name, scanned closest first and capped at 400.
+- The nearest `tsconfig.json` or `jsconfig.json` is honoured, including `extends` (local or from npm), project `references` (the project that includes the file is picked), `paths`, `customConditions` and `types`.
+- Dependency types come from jsDelivr, file by file, at the version in `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` or `bun.lock` (falling back to the declared range). With a lockfile, packages it does not list are treated as not installed. Workspace packages resolve to their sources in the repository. Standard library files come from the matching `typescript` release. Everything fetched is kept in the Cache API, and the worker stops fetching at 96 MB of source text.
+
+## Precise Rust navigation
+
+Rust files get compiler-grade definitions, references and hover from [Rust Glancer](https://github.com/rust-glancer/rust-glancer), a low-memory Rust language server, running unmodified in the browser under [unkernel](https://github.com/pithings/unkernel) (a Linux kernel compiled to WebAssembly). Nothing has to be added to the reviewed repositories.
+
+- Needs JSPI: Chrome and Edge 137+ (desktop and Android), Firefox 153+, Safari or any iOS browser on iOS 27+. Elsewhere, and whenever the server is not ready yet or fails, the tree-sitter engine answers.
+- It starts on the first tap in a Rust file of the head revision. That first tap is answered by tree-sitter; later taps are precise once the server is ready. Taps on the base side stay on tree-sitter.
+- `cargo metadata` is rebuilt in the browser from the workspace's `Cargo.toml` files and `Cargo.lock`: workspace members and inherited fields, path dependencies, target-specific dependencies (evaluated for aarch64 Linux) and feature unification. Registry dependencies are downloaded from static.crates.io at their locked version (`.rs`, `.md` and `Cargo.toml` only) and kept in the Cache API. Git dependencies and repositories without `Cargo.lock` are indexed without those dependencies.
+- The standard library is pre-indexed: the app ships a Rust Glancer query cache built on an empty crate (`rust-std-index`), padded to 512 Cargo packages so that std lands at the same package ranks for any project. Only the workspace and its dependencies are indexed in the browser. After the first indexing the project's query cache is saved in the Cache API per repository, so the next pull request of the same repository starts warm.
+- Definitions into std or dependencies open as read-only peeks (`@std/…`, `@crates/…`).
+
+`src/nav/lsp/` is the generic host: one unkernel kernel in a worker (`host.worker.ts`), language servers as guest processes on pipes, read-only bundles mounted over 9p from gzip tarballs, writable in-memory mounts for project files. `startLspServer()` in `src/nav/lsp/index.ts` returns a JSON-RPC connection. The Rust provider is `src/nav/rust/`.
+
+Bundles (`lsp-bundles.json`) are release assets of this repository, built by `.github/workflows/lsp-bundles.yml` (Rust Glancer as a static aarch64 musl binary with stand-in `cargo` and `rustc` scripts from `tools/lsp-bundles/`, std sources from the pinned toolchain). `npm run build` downloads them with `scripts/fetch-lsp-bundles.mjs`, splits them into parts under the Worker's 25 MiB asset limit and writes `public/lsp/bundles.json`; a bundle that cannot be downloaded is skipped and precise navigation falls back for it. `LSP_BUNDLES_DIR` points the script at local files instead.
+
 ## Scopes
 
 The OAuth flow requests `repo` (read and write pull requests, including private repositories) and `read:org` (team review requests).
+
+## Structural diff
+
+The file reader asks [difftastic](https://github.com/Wilfred/difftastic) which tokens really changed, by running it in the browser as WebAssembly (`src/screens/files/semdiff/difft.wasm.gz`, 8 MB, downloaded once on the first changed file and kept by the service worker). Measured on Pixel 7 emulation with a 4x CPU throttle: about 0.8 s for a small file and 2 s for a 600-line TSX file, against 6 to 14 s for the same binary under unkernel. Until it answers, for files without a grammar, for files over 400 kB and under Data Saver, a token diff in TypeScript is shown instead; it also finds moved blocks, which difftastic does not. GitHub's hunks and line numbers are kept so comments stay anchored.
+
+`scripts/difftastic-wasm/build.sh` rebuilds the binary: difftastic 0.72.0 with `wasi.patch` (no jemalloc, no temp dir lookup on WASI), wasi-sdk 25, target `wasm32-wasip1`, a 16 MiB stack, stripped and gzipped.
 
 ## Precompiled std index for Rust
 

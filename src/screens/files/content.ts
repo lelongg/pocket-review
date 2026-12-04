@@ -43,7 +43,7 @@ function contentKey(src: FileSource) {
   return ['blob', owner, repo, src.sha, src.path]
 }
 
-function contentOptions(src: FileSource) {
+export function contentOptions(src: FileSource) {
   return {
     queryKey: contentKey(src),
     queryFn: () => fetchContent(src),
@@ -63,6 +63,10 @@ export function fileSources(pr: PullRequest, file: PullFile): { head: FileSource
         ? null
         : { repo: baseRepo, fallbackRepo: baseRepo, sha: pr.base.sha, path: file.previous_filename ?? file.filename },
   }
+}
+
+export function fetchFileContent(qc: QueryClient, src: FileSource) {
+  return qc.fetchQuery(contentOptions(src))
 }
 
 export function useFileContent(src: FileSource | null, enabled = true) {

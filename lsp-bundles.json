@@ -1,0 +1,11 @@
+{
+  "repo": "lelongg/pocket-review",
+  "tag": "lsp-bundles-v1",
+  "bundles": [
+    "rust-glancer",
+    "rust-std",
+    "rust-std-index",
+    "nil",
+    "nu"
+  ]
+}

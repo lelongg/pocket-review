@@ -53,13 +53,19 @@ export interface Loc {
   snippet: Snippet
 }
 
-export type ResolutionVia = 'local' | 'file' | 'import' | 'member' | 'index' | 'path'
+export type ResolutionVia = 'local' | 'file' | 'import' | 'member' | 'index' | 'path' | 'lsp'
 
 export interface RefTarget {
   name: string
   side: Side
   lang: LangId
   local?: { path: string; line: number; column: number }
+  at?: { path: string; line: number; column: number }
+}
+
+export interface Hover {
+  signature: string
+  docs?: string
 }
 
 export interface Resolution {
@@ -72,6 +78,7 @@ export interface Resolution {
   candidates: Loc[]
   partial: boolean
   target: RefTarget
+  hover?: Hover
 }
 
 export interface RefHit {

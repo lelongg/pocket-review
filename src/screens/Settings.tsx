@@ -6,8 +6,18 @@ import { Avatar } from '../components/Avatar'
 import { ErrorBox } from '../components/ErrorBox'
 import { Icon, type IconName } from '../components/Icon'
 import { TopBar } from '../components/TopBar'
+import {
+  DEFAULT_CODE_PREFS,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
+  FONT_SIZE_STEP,
+  TAB_SIZES,
+  resetCodePrefs,
+  setCodePrefs,
+  useCodePrefs,
+} from '../lib/codePrefs'
 import { getTheme, setTheme, type Theme } from '../lib/theme'
-import { setFlipPref, useFlipPref } from './files/prefs'
+import './files/DiffView.css'
 import './Settings.css'
 
 interface RateResource {
@@ -28,6 +38,134 @@ const RESOURCES: { id: string; label: string }[] = [
   { id: 'graphql', label: 'GraphQL' },
   { id: 'search', label: 'Search' },
 ]
+
+const PREVIEW: { kind: 'ctx' | 'add' | 'del'; o?: number; n?: number; text: string }[] = [
+  { kind: 'ctx', o: 41, n: 41, text: 'export function total(items: Item[]): number {' },
+  { kind: 'del', o: 42, text: '\treturn items.reduce((sum, item) => sum + item.price, 0)' },
+  { kind: 'add', n: 42, text: '\treturn items.reduce((sum, item) => sum + item.price * item.quantity, 0)' },
+  { kind: 'ctx', o: 43, n: 43, text: '}' },
+]
+
+function CodePreview({ wrap }: { wrap: boolean }) {
+  return (
+    <div className={`diff code-hl ${wrap ? 'diff-wrap' : 'diff-nowrap'} settings-preview`} style={{ ['--num-w' as string]: '2ch' }} aria-hidden="true">
+      <div className="diff-scroll">
+        <div className="diff-inner">
+          {PREVIEW.map((l, i) => (
+            <div key={i} className={`dl dl-${l.kind}`}>
+              <span className="dl-num">
+                <span>{l.o ?? ''}</span>
+                <span>{l.n ?? ''}</span>
+              </span>
+              <span className="dl-sign">{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}</span>
+              <span className="dl-code">{l.text}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function CodeSettings() {
+  const prefs = useCodePrefs()
+  const isDefault =
+    prefs.fontSize === DEFAULT_CODE_PREFS.fontSize &&
+    prefs.wrap === DEFAULT_CODE_PREFS.wrap &&
+    prefs.tabSize === DEFAULT_CODE_PREFS.tabSize &&
+    prefs.flip === DEFAULT_CODE_PREFS.flip
+  return (
+    <section>
+      <div className="settings-heading-row">
+        <h2 className="settings-heading">Code viewer</h2>
+        <button className="btn btn-ghost settings-reset" onClick={resetCodePrefs} disabled={isDefault}>
+          Reset
+        </button>
+      </div>
+      <div className="card settings-code">
+        <CodePreview wrap={prefs.wrap} />
+        <div className="settings-row">
+          <span className="settings-row-label">Font size</span>
+          <div className="settings-stepper">
+            <button
+              className="icon-btn settings-step settings-step-down"
+              aria-label="Smaller code font"
+              disabled={prefs.fontSize <= FONT_SIZE_MIN}
+              onClick={() => setCodePrefs({ fontSize: prefs.fontSize - FONT_SIZE_STEP })}
+            >
+              A
+            </button>
+            <span className="settings-size" aria-live="polite">
+              {prefs.fontSize} px
+            </span>
+            <button
+              className="icon-btn settings-step settings-step-up"
+              aria-label="Larger code font"
+              disabled={prefs.fontSize >= FONT_SIZE_MAX}
+              onClick={() => setCodePrefs({ fontSize: prefs.fontSize + FONT_SIZE_STEP })}
+            >
+              A
+            </button>
+          </div>
+        </div>
+        <div className="settings-row settings-row-slider">
+          <input
+            type="range"
+            className="settings-slider"
+            min={FONT_SIZE_MIN}
+            max={FONT_SIZE_MAX}
+            step={FONT_SIZE_STEP}
+            value={prefs.fontSize}
+            aria-label="Code font size"
+            onChange={(e) => setCodePrefs({ fontSize: Number(e.target.value) })}
+          />
+        </div>
+        <label className="settings-row">
+          <span className="settings-row-label">
+            Soft wrap long lines
+            <span className="settings-row-hint muted">Off scrolls long lines sideways</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            className="settings-switch"
+            checked={prefs.wrap}
+            onChange={(e) => setCodePrefs({ wrap: e.target.checked })}
+          />
+        </label>
+        <label className="settings-row">
+          <span className="settings-row-label">
+            Hold to see old code
+            <span className="settings-row-hint muted">Show only the new version of changed lines. Hold the Old button at the bottom of a file to see what they replaced.</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            className="settings-switch"
+            checked={prefs.flip}
+            onChange={(e) => setCodePrefs({ flip: e.target.checked })}
+          />
+        </label>
+        <div className="settings-row">
+          <span className="settings-row-label">Tab width</span>
+          <div className="settings-seg" role="radiogroup" aria-label="Tab width">
+            {TAB_SIZES.map((t) => (
+              <button
+                key={t}
+                role="radio"
+                aria-checked={prefs.tabSize === t}
+                className={`settings-seg-opt ${prefs.tabSize === t ? 'is-active' : ''}`}
+                onClick={() => setCodePrefs({ tabSize: t })}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
 
 function RateRow({ label, r }: { label: string; r: RateResource }) {
   const pct = r.limit ? r.remaining / r.limit : 0
@@ -52,7 +190,6 @@ function RateRow({ label, r }: { label: string; r: RateResource }) {
 export function Settings() {
   const viewer = useViewer()
   const [theme, setThemeState] = useState<Theme>(getTheme)
-  const flip = useFlipPref()
   const rate = useQuery({
     queryKey: ['rate-limit'],
     queryFn: () => rest<{ resources: Record<string, RateResource> }>('/rate_limit'),
@@ -101,16 +238,7 @@ export function Settings() {
           </div>
         </section>
 
-        <section>
-          <h2 className="settings-heading">Diff</h2>
-          <label className="card settings-switch">
-            <span className="settings-switch-text">
-              <span className="settings-switch-title">Hold to see old code</span>
-              <span className="muted">Show only the new version of changed lines. Hold the Old button at the bottom of a file to see what they replaced.</span>
-            </span>
-            <input type="checkbox" role="switch" checked={flip} onChange={(e) => setFlipPref(e.target.checked)} />
-          </label>
-        </section>
+        <CodeSettings />
 
         <section>
           <div className="settings-heading-row">

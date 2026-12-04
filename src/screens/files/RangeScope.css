@@ -1,0 +1,233 @@
+.rscope {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--tap);
+  margin-bottom: 8px;
+  padding: 6px 10px 6px 12px;
+  border: 1px solid var(--border-muted);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  color: var(--fg-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rscope:active {
+  background: var(--bg-inset);
+}
+
+.rscope.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+}
+
+.rscope.is-accent {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-muted));
+}
+
+.rscope-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rscope-label {
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.rscope-sub {
+  font-size: 12.5px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rscope.is-accent .rscope-sub {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.rscope-quick {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.rsheet {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rsheet-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-muted);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rsheet-opt.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.rsheet-opt:disabled {
+  opacity: 0.55;
+}
+
+.rsheet-opt-label {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.rsheet-opt-sub {
+  font-size: 13px;
+  color: var(--fg-muted);
+}
+
+.rsheet-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 0 2px;
+  font-weight: 650;
+  font-size: 15px;
+}
+
+.rsheet-head .muted {
+  font-weight: 400;
+  font-size: 13px;
+}
+
+.rsheet-empty {
+  padding: 12px 2px;
+}
+
+.rsheet-commits {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -8px;
+}
+
+.rsheet-commit {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rsheet-commit.is-in {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-radius: 0;
+}
+
+.rsheet-commit.is-edge {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.rsheet-dot {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--fg-muted);
+  border-radius: 50%;
+  background: var(--bg-raised);
+}
+
+.rsheet-commit.is-in .rsheet-dot {
+  border-color: var(--accent);
+}
+
+.rsheet-commit.is-edge .rsheet-dot {
+  background: var(--accent);
+}
+
+.rsheet-commit-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rsheet-commit-title {
+  font-size: 15px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rsheet-commit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12.5px;
+  color: var(--fg-muted);
+}
+
+.rsheet-new {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.rsheet-marker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 14px;
+  padding: 4px 0;
+  border-top: 2px dashed var(--accent);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.rsheet-foot {
+  position: sticky;
+  bottom: -16px;
+  margin: 12px -16px -16px;
+  padding: 10px 16px 16px;
+  background: var(--bg-raised);
+  border-top: 1px solid var(--border-muted);
+}
+
+.range-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 16px;
+  text-align: center;
+}

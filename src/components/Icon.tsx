@@ -101,6 +101,8 @@ const paths: Record<string, ReactNode> = {
   inbox: <path d="M3.5 13.5l2.5-8h12l2.5 8v5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-5zM3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5" />,
   reply: <path d="M10 8.5L5 13l5 4.5M5 13h9a5 5 0 0 1 5 5v1" />,
   trash: <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" />,
+  filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+  repo: <path d="M5 18.5V5a2 2 0 0 1 2-2h12v13.5H7A2 2 0 0 0 5 18.5zm0 0A2 2 0 0 0 7 20.5h12M9 7h6" />,
   search: (
     <>
       <circle cx="11" cy="11" r="6.5" />

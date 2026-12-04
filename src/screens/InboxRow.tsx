@@ -36,37 +36,35 @@ export function InboxRow({ pull }: { pull: InboxPull }) {
   return (
     <Link to={`/${owner}/${repo}/pull/${pull.number}`} className="inbox-row">
       <span className={`inbox-state ${st.cls}`} title={st.label}>
-        <Icon name={st.icon} size={18} />
+        <Icon name={st.icon} size={16} />
       </span>
       <div className="inbox-body">
         <div className="inbox-top">
-          <span className="inbox-repo">{pull.repository.nameWithOwner}</span>
+          <span className="inbox-title">{pull.title}</span>
           <span className="inbox-time" title={new Date(pull.updatedAt).toLocaleString()}>{shortTime(pull.updatedAt)}</span>
         </div>
-        <div className="inbox-title">{pull.title}</div>
-        {labels.length > 0 && (
-          <div className="inbox-labels">
-            {labels.slice(0, 3).map((l) => (
-              <LabelChip key={l.name} name={l.name} color={l.color} />
-            ))}
-          </div>
-        )}
         <div className="inbox-meta">
-          {pull.author && <Avatar src={pull.author.avatarUrl} size={18} alt={pull.author.login} />}
+          <span className="inbox-repo" title={pull.repository.nameWithOwner}>
+            {repo}
+            <span className="inbox-num">#{pull.number}</span>
+          </span>
+          {pull.author && <Avatar src={pull.author.avatarUrl} size={14} alt={pull.author.login} />}
           <span className="inbox-author">{pull.author?.login ?? 'ghost'}</span>
-          <span className="inbox-num">#{pull.number}</span>
           <span className="inbox-diff">
             <span className="fg-success">+{pull.additions}</span> <span className="fg-danger">−{pull.deletions}</span>
           </span>
           {!!pull.totalCommentsCount && (
             <span className="inbox-comments">
-              <Icon name="comment" size={14} strokeWidth={2} />
+              <Icon name="comment" size={13} strokeWidth={2} />
               {pull.totalCommentsCount}
             </span>
           )}
+          {labels.slice(0, 2).map((l) => (
+            <LabelChip key={l.name} name={l.name} color={l.color} />
+          ))}
           <span className="inbox-meta-end">
-            <CiIcon state={ci} />
             <ReviewPill p={pull} />
+            <CiIcon state={ci} />
           </span>
         </div>
       </div>
@@ -77,12 +75,10 @@ export function InboxRow({ pull }: { pull: InboxPull }) {
 export function InboxRowSkeleton() {
   return (
     <div className="inbox-row" aria-hidden="true">
-      <span className="skeleton" style={{ width: 18, height: 18, borderRadius: 9, marginTop: 2 }} />
+      <span className="skeleton" style={{ width: 16, height: 16, borderRadius: 8, marginTop: 2 }} />
       <div className="inbox-body">
-        <span className="skeleton" style={{ width: '45%', height: 12, marginTop: 4 }} />
-        <span className="skeleton" style={{ width: '92%', height: 16, marginTop: 10 }} />
-        <span className="skeleton" style={{ width: '60%', height: 16, marginTop: 6 }} />
-        <span className="skeleton" style={{ width: '70%', height: 12, marginTop: 12 }} />
+        <span className="skeleton" style={{ width: '85%', height: 14, marginTop: 2 }} />
+        <span className="skeleton" style={{ width: '60%', height: 11, marginTop: 7 }} />
       </div>
     </div>
   )

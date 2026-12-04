@@ -10,6 +10,8 @@ import { PullToRefresh } from '../components/PullToRefresh'
 import { TopBar } from '../components/TopBar'
 import { InboxOpenSheet } from './InboxOpenSheet'
 import { InboxRow, InboxRowSkeleton } from './InboxRow'
+import { filterQuery, sortQualifier, useInboxFilters } from './inbox/filters'
+import { InboxFilterBar } from './inbox/InboxFilterBar'
 import './Inbox.css'
 
 const SECTION_KEY = 'pocket-review.inbox-section'
@@ -33,7 +35,9 @@ function loadSection(): SectionId {
 
 export function Inbox() {
   const viewer = useViewer()
-  const inbox = useInbox()
+  const [filters, setFilters] = useInboxFilters()
+  const inbox = useInbox(filterQuery(filters), sortQualifier(filters))
+  const unfiltered = useInbox()
   const [section, setSection] = useState<SectionId>(loadSection)
   const [openSheet, setOpenSheet] = useState(false)
   const [params, setParams] = useSearchParams()
@@ -50,7 +54,8 @@ export function Inbox() {
   }
 
   const data = inbox.data?.[section]
-  usePrefetchPulls(inbox.data?.review.pulls)
+  const filtersOn = !!filterQuery(filters) || filters.sort !== 'updated'
+  usePrefetchPulls(unfiltered.data?.review.pulls)
 
   return (
     <div className="inbox">
@@ -90,13 +95,20 @@ export function Inbox() {
             )
           })}
         </nav>
+        <InboxFilterBar filters={filters} onChange={setFilters} inbox={unfiltered.data} />
       </TopBar>
 
       <PullToRefresh onRefresh={() => inbox.refetch()}>
-        <main className="inbox-list">
+        <main className={`inbox-list${inbox.isPlaceholderData ? ' is-stale' : ''}`}>
           {inbox.isPending && Array.from({ length: 7 }, (_, i) => <InboxRowSkeleton key={i} />)}
           {inbox.isError && !inbox.data && <ErrorBox error={inbox.error} onRetry={() => inbox.refetch()} title="Couldn’t load pull requests" />}
-          {data && data.pulls.length === 0 && (
+          {data && data.pulls.length === 0 && filtersOn && (
+            <div className="inbox-empty">
+              <h2>No matching pull requests</h2>
+              <p className="muted">Nothing in this tab matches the search and filters.</p>
+            </div>
+          )}
+          {data && data.pulls.length === 0 && !filtersOn && (
             <div className="inbox-empty">
               <div className="inbox-empty-icon">
                 <Icon name={section === 'review' ? 'check' : 'inbox'} size={30} />

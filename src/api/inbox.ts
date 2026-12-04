@@ -1,15 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { graphql } from './client'
 
-export type SectionId = 'review' | 'mine' | 'involved' | 'recent'
-
-export const SECTIONS: { id: SectionId; label: string; query: string; badge: boolean }[] = [
-  { id: 'review', label: 'To review', query: 'is:open is:pr review-requested:@me archived:false sort:updated-desc', badge: true },
-  { id: 'mine', label: 'Mine', query: 'is:open is:pr author:@me archived:false sort:updated-desc', badge: true },
-  { id: 'involved', label: 'Involved', query: 'is:open is:pr involves:@me archived:false -author:@me sort:updated-desc', badge: true },
-  { id: 'recent', label: 'Recent', query: 'is:pr involves:@me sort:updated-desc', badge: false },
-]
-
 export type CheckState = 'SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED' | null
 export interface CheckRollup {
   state: CheckState
@@ -62,58 +53,33 @@ const FIELDS = `
     }
   }`
 
-const QUERY = `query Inbox(${SECTIONS.map((s) => `$${s.id}: String!`).join(', ')}) {
-${SECTIONS.map((s) => `  ${s.id}: search(query: $${s.id}, type: ISSUE, first: 40) {${FIELDS}\n  }`).join('\n')}
-}`
+export interface InboxResult {
+  count: number
+  pulls: InboxPull[]
+}
 
-export type InboxData = Record<SectionId, { count: number; pulls: InboxPull[] }>
+export type InboxData = Record<string, InboxResult>
 
-export function useInbox(extra = '', sort = 'sort:updated-desc') {
+export function useInbox(queries: { id: string; query: string }[]) {
+  const key = queries.map((q) => [q.id, q.query])
   return useQuery({
-    queryKey: extra || sort !== 'sort:updated-desc' ? ['inbox', extra, sort] : ['inbox'],
+    queryKey: ['inbox', key],
+    enabled: queries.length > 0,
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const vars = Object.fromEntries(
-        SECTIONS.map((s) => [s.id, `${s.query.replace(/sort:\S+/, sort)}${extra ? ` ${extra}` : ''}`]),
-      )
-      const data = await graphql<Record<SectionId, SearchResult>>(QUERY, vars)
-      const out = {} as InboxData
-      for (const s of SECTIONS) {
-        const r = data[s.id]
-        out[s.id] = {
-          count: r.issueCount,
-          pulls: r.nodes.filter((n): n is InboxPull => 'number' in n),
-        }
-      }
+      const vars = queries.map((_, i) => `$q${i}: String!`).join(', ')
+      const body = queries.map((_, i) => `  q${i}: search(query: $q${i}, type: ISSUE, first: 40) {${FIELDS}\n  }`).join('\n')
+      const data = await graphql<Record<string, SearchResult>>(`query Inbox(${vars}) {\n${body}\n}`, Object.fromEntries(queries.map((q, i) => [`q${i}`, q.query])))
+      const out: InboxData = {}
+      queries.forEach((q, i) => {
+        const r = data[`q${i}`]
+        out[q.id] = { count: r.issueCount, pulls: r.nodes.filter((n): n is InboxPull => 'number' in n) }
+      })
       return out
     },
     refetchOnWindowFocus: true,
     refetchInterval: 5 * 60_000,
   })
-}
-
-const SEARCH_ONE = `query View($q: String!) {
-  search(query: $q, type: ISSUE, first: 60) {${FIELDS}
-  }
-}`
-
-export function useSearchPulls(query: string | null) {
-  return useQuery({
-    queryKey: ['inbox-view', query],
-    enabled: !!query,
-    placeholderData: keepPreviousData,
-    queryFn: async () => {
-      const data = await graphql<{ search: SearchResult }>(SEARCH_ONE, { q: query })
-      return { count: data.search.issueCount, pulls: data.search.nodes.filter((n): n is InboxPull => 'number' in n) }
-    },
-    refetchOnWindowFocus: true,
-    refetchInterval: 5 * 60_000,
-  })
-}
-
-export function sectionQuery(id: SectionId, extra: string, sort: string) {
-  const s = SECTIONS.find((x) => x.id === id)!
-  return `${s.query.replace(/sort:\S+/, sort)}${extra ? ` ${extra}` : ''}`
 }
 
 export function parsePullUrl(input: string): { owner: string; repo: string; number: number } | null {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { rest } from '../../api/client'
-import type { InboxData } from '../../api/inbox'
+import type { InboxPull } from '../../api/inbox'
 import { BottomSheet } from '../../components/BottomSheet'
 import { Icon } from '../../components/Icon'
 import {
@@ -13,10 +13,12 @@ import {
   type ReviewFilter,
   type SortFilter,
   type GroupBy,
+  type MeFilter,
+  type StateFilter,
 } from './filters'
 import './InboxFilters.css'
 
-function useRepoChoices(open: boolean, inbox: InboxData | undefined) {
+function useRepoChoices(open: boolean, inbox: InboxPull[] | undefined) {
   const user = useQuery({
     queryKey: ['user-repos'],
     queryFn: () => rest<{ full_name: string }[]>('/user/repos?sort=pushed&per_page=100'),
@@ -25,9 +27,7 @@ function useRepoChoices(open: boolean, inbox: InboxData | undefined) {
   })
   return useMemo(() => {
     const seen = new Map<string, number>()
-    for (const section of Object.values(inbox ?? {})) {
-      for (const p of section.pulls) seen.set(p.repository.nameWithOwner, (seen.get(p.repository.nameWithOwner) ?? 0) + 1)
-    }
+    for (const p of inbox ?? []) seen.set(p.repository.nameWithOwner, (seen.get(p.repository.nameWithOwner) ?? 0) + 1)
     const fromInbox = [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n)
     const rest = (user.data ?? []).map((r) => r.full_name).filter((n) => !seen.has(n))
     return { repos: [...fromInbox, ...rest], loading: user.isPending && open }
@@ -60,6 +60,23 @@ function Segmented<T extends string>({
     </div>
   )
 }
+
+const ME: { id: MeFilter; label: string }[] = [
+  { id: 'review', label: 'Review requested' },
+  { id: 'author', label: 'Author' },
+  { id: 'assigned', label: 'Assigned' },
+  { id: 'mentioned', label: 'Mentioned' },
+  { id: 'involved', label: 'Involved' },
+  { id: 'others', label: 'Involved, not author' },
+  { id: 'any', label: 'Anyone' },
+]
+
+const STATE: { id: StateFilter; label: string }[] = [
+  { id: 'open', label: 'Open' },
+  { id: 'merged', label: 'Merged' },
+  { id: 'closed', label: 'Closed' },
+  { id: 'all', label: 'All' },
+]
 
 const DRAFT: { id: DraftFilter; label: string }[] = [
   { id: 'any', label: 'All' },
@@ -124,7 +141,7 @@ function GroupLevels({ value, onChange }: { value: GroupBy[]; onChange: (v: Grou
       ))}
       {rest.length > 0 && (
         <div className="ifl-level-add">
-          <span className="muted">{value.length ? 'Then by' : 'Group by'}</span>
+          {value.length > 0 && <span className="muted">Then by</span>}
           {rest.map((o) => (
             <button key={o.id} type="button" className="ifl-chip" onClick={() => onChange([...value, o.id])}>
               <Icon name="plus" size={14} />
@@ -148,7 +165,7 @@ export function InboxFilterBar({
 }: {
   filters: InboxFilters
   onChange: (f: InboxFilters) => void
-  inbox: InboxData | undefined
+  inbox: InboxPull[] | undefined
 }) {
   const [text, setText] = useState(filters.text)
   const [sheet, setSheet] = useState<'all' | 'repos' | null>(null)
@@ -164,6 +181,8 @@ export function InboxFilterBar({
   const count = activeCount(filters)
 
   const chips: { key: string; text: string; clear: () => void }[] = [
+    ...(filters.me !== 'any' ? [{ key: 'm', text: `Me: ${label(ME, filters.me).toLowerCase()}`, clear: () => set({ me: 'any' }) }] : []),
+    ...(filters.state !== 'all' ? [{ key: 'st', text: label(STATE, filters.state), clear: () => set({ state: 'all' }) }] : []),
     ...filters.repos.map((r) => ({ key: `r:${r}`, text: r.split('/')[1] ?? r, clear: () => set({ repos: filters.repos.filter((x) => x !== r) }) })),
     ...(filters.author.trim() ? [{ key: 'a', text: `by ${filters.author.trim()}`, clear: () => set({ author: '' }) }] : []),
     ...(filters.label.trim() ? [{ key: 'l', text: `label ${filters.label.trim()}`, clear: () => set({ label: '' }) }] : []),
@@ -221,8 +240,8 @@ export function InboxFilterBar({
               <Icon name="x" size={13} strokeWidth={2.4} />
             </button>
           ))}
-          {chips.length > 1 && (
-            <button type="button" className="ifl-chip ifl-chip-reset" onClick={() => onChange({ ...DEFAULT_FILTERS, text: filters.text })}>
+          {chips.filter((c) => c.key !== 'm' && c.key !== 'st').length > 1 && (
+            <button type="button" className="ifl-chip ifl-chip-reset" onClick={() => onChange({ ...DEFAULT_FILTERS, text: filters.text, me: filters.me, state: filters.state })}>
               Clear all
             </button>
           )}
@@ -236,7 +255,28 @@ export function InboxFilterBar({
             <GroupLevels value={filters.group} onChange={(group) => set({ group })} />
           </section>
           <section>
-            <h3>Status</h3>
+            <h3>Me</h3>
+            <div className="ifl-wrap" role="radiogroup">
+              {ME.map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={filters.me === o.id}
+                  className={`ifl-pick${filters.me === o.id ? ' is-on' : ''}`}
+                  onClick={() => set({ me: o.id })}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </section>
+          <section>
+            <h3>State</h3>
+            <Segmented value={filters.state} options={STATE} onChange={(state) => set({ state })} />
+          </section>
+          <section>
+            <h3>Draft</h3>
             <Segmented value={filters.draft} options={DRAFT} onChange={(draft) => set({ draft })} />
           </section>
           <section>
@@ -276,7 +316,7 @@ export function InboxFilterBar({
             <Segmented value={filters.sort} options={SORT} onChange={(sort) => set({ sort })} />
           </section>
           <div className="ifl-sheet-actions">
-            <button type="button" className="btn" onClick={() => onChange({ ...DEFAULT_FILTERS, text: filters.text, repos: filters.repos, group: filters.group })}>
+            <button type="button" className="btn" onClick={() => onChange({ ...DEFAULT_FILTERS, text: filters.text, me: filters.me, state: filters.state, repos: filters.repos, group: filters.group })}>
               Reset
             </button>
             <button type="button" className="btn btn-primary" onClick={() => setSheet(null)}>
@@ -300,7 +340,7 @@ function RepoSheet({
   onClose: () => void
   selected: string[]
   onChange: (repos: string[]) => void
-  inbox: InboxData | undefined
+  inbox: InboxPull[] | undefined
 }) {
   const [q, setQ] = useState('')
   const { repos, loading } = useRepoChoices(open, inbox)

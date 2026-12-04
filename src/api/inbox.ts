@@ -28,7 +28,7 @@ export interface InboxPull {
   deletions: number
   totalCommentsCount: number | null
   reviewDecision: ReviewDecision
-  repository: { nameWithOwner: string }
+  repository: { nameWithOwner: string; isPrivate?: boolean }
   author: { login: string; avatarUrl: string } | null
   labels: { nodes: { name: string; color: string }[] } | null
   commits: { nodes: { commit: { statusCheckRollup: CheckRollup | null } }[] }
@@ -45,7 +45,7 @@ const FIELDS = `
   nodes {
     ... on PullRequest {
       id number title url isDraft state updatedAt additions deletions totalCommentsCount reviewDecision baseRefName headRefName
-      repository { nameWithOwner }
+      repository { nameWithOwner isPrivate }
       author { login avatarUrl }
       labels(first: 4) { nodes { name color } }
       commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) { checkRunCount checkRunCountsByState { state count } statusContextCount statusContextCountsByState { state count } } } } } }

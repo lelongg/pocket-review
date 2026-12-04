@@ -432,3 +432,17 @@
   opacity: 0.4;
   cursor: default;
 }
+
+.ifl-where h3,
+.ifl-where-title {
+  margin: 0 0 6px;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ifl-where {
+  margin-bottom: 12px;
+}

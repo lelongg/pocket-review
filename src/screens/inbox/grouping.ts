@@ -77,12 +77,17 @@ function reviewOf(p: InboxPull) {
   return 'No review'
 }
 
-const ORDER: Partial<Record<GroupBy, string[]>> = { status: STATUS_ORDER, checks: CHECKS_ORDER, review: REVIEW_ORDER }
+const ORDER: Partial<Record<GroupBy, string[]>> = { visibility: ['Public', 'Private'], status: STATUS_ORDER, checks: CHECKS_ORDER, review: REVIEW_ORDER }
 
 const OTHER = '\uffff'
 
 function bucketsOf(p: InboxPull, by: GroupBy, chosen: string[]): { key: string; title: string; color?: string }[] {
   if (by === 'repo') return [{ key: p.repository.nameWithOwner, title: p.repository.nameWithOwner }]
+  if (by === 'owner') {
+    const owner = p.repository.nameWithOwner.split('/')[0]
+    return [{ key: owner, title: owner }]
+  }
+  if (by === 'visibility') return p.repository.isPrivate ? [{ key: 'Private', title: 'Private' }] : [{ key: 'Public', title: 'Public' }]
   if (by === 'author') {
     const login = p.author?.login ?? 'ghost'
     return [{ key: login, title: login }]

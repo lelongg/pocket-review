@@ -16,6 +16,7 @@ import {
   type GroupBy,
   type MeFilter,
   type StateFilter,
+  type VisibilityFilter,
 } from './filters'
 import './InboxFilters.css'
 
@@ -107,8 +108,16 @@ const SORT: { id: SortFilter; label: string }[] = [
   { id: 'reactions', label: 'Reactions' },
 ]
 
+const VISIBILITY: { id: VisibilityFilter; label: string }[] = [
+  { id: 'any', label: 'Both' },
+  { id: 'public', label: 'Public' },
+  { id: 'private', label: 'Private' },
+]
+
 const GROUP: { id: GroupBy; label: string }[] = [
+  { id: 'owner', label: 'Organization' },
   { id: 'repo', label: 'Repo' },
+  { id: 'visibility', label: 'Public/private' },
   { id: 'status', label: 'Status' },
   { id: 'checks', label: 'Checks' },
   { id: 'review', label: 'Review' },
@@ -223,6 +232,7 @@ export function InboxFilterBar({
 
   const set = (patch: Partial<InboxFilters>) => onChange({ ...filters, ...patch })
   const count = activeCount(filters)
+  const where = filters.repos.length + filters.owners.length + (filters.visibility !== 'any' ? 1 : 0)
 
   const labelOptions = useMemo(() => {
     const seen = new Map<string, string>()
@@ -237,6 +247,8 @@ export function InboxFilterBar({
     ...(same('me') ? [] : [{ key: 'm', text: label(ME, filters.me), clear: revert('me') }]),
     ...(same('state') ? [] : [{ key: 'st', text: `State ${label(STATE, filters.state).toLowerCase()}`, clear: revert('state') }]),
     ...(same('repos') ? [] : [{ key: 'r', text: filters.repos.length ? filters.repos.map((r) => r.split('/')[1] ?? r).join(', ') : 'All repos', clear: revert('repos') }]),
+    ...(same('owners') ? [] : [{ key: 'o', text: filters.owners.length ? filters.owners.join(', ') : 'All organizations', clear: revert('owners') }]),
+    ...(same('visibility') ? [] : [{ key: 'vis', text: filters.visibility === 'any' ? 'Public and private' : label(VISIBILITY, filters.visibility), clear: revert('visibility') }]),
     ...(same('author') ? [] : [{ key: 'a', text: `by ${text_(filters.author, 'anyone')}`, clear: revert('author') }]),
     ...(same('label') ? [] : [{ key: 'l', text: `label ${text_(filters.label, 'any')}`, clear: revert('label') }]),
     ...(same('draft') ? [] : [{ key: 'd', text: filters.draft === 'any' ? 'Drafts and ready' : label(DRAFT, filters.draft), clear: revert('draft') }]),
@@ -282,13 +294,13 @@ export function InboxFilterBar({
             {foldAll.shut ? <UnfoldAllIcon size={17} /> : <FoldAllIcon size={17} />}
           </button>
         )}
-        <button type="button" className={`ifl-btn${filters.repos.length ? ' is-on' : ''}`} onClick={() => setSheet('repos')} aria-label="Repositories">
+        <button type="button" className={`ifl-btn${where ? ' is-on' : ''}`} onClick={() => setSheet('repos')} aria-label="Repositories">
           <Icon name="repo" size={17} />
-          {filters.repos.length > 0 && <span className="ifl-count">{filters.repos.length}</span>}
+          {where > 0 && <span className="ifl-count">{where}</span>}
         </button>
-        <button type="button" className={`ifl-btn${count + extra - filters.repos.length > 0 ? ' is-on' : ''}`} onClick={() => setSheet('all')} aria-label="Filters">
+        <button type="button" className={`ifl-btn${count + extra - where > 0 ? ' is-on' : ''}`} onClick={() => setSheet('all')} aria-label="Filters">
           <Icon name="filter" size={18} />
-          {count + extra - filters.repos.length > 0 && <span className="ifl-count">{count + extra - filters.repos.length}</span>}
+          {count + extra - where > 0 && <span className="ifl-count">{count + extra - where}</span>}
         </button>
       </div>
       {chips.length > 0 && (
@@ -308,7 +320,7 @@ export function InboxFilterBar({
           </button>
         </div>
       )}
-      <RepoSheet open={sheet === 'repos'} onClose={() => setSheet(null)} selected={filters.repos} onChange={(repos) => set({ repos })} inbox={inbox} />
+      <RepoSheet open={sheet === 'repos'} onClose={() => setSheet(null)} filters={filters} set={set} inbox={inbox} />
       <BottomSheet open={sheet === 'all'} onClose={() => setSheet(null)} title="Filters">
         <div className="ifl-sheet">
           <section>
@@ -321,14 +333,14 @@ export function InboxFilterBar({
                   role="radio"
                   aria-checked={filters.me === o.id}
                   className={`ifl-pick${filters.me === o.id ? ' is-on' : ''}`}
-                  disabled={o.id === 'any' && !filters.repos.length && filters.me !== 'any'}
+                  disabled={o.id === 'any' && !filters.repos.length && !filters.owners.length && filters.me !== 'any'}
                   onClick={() => set({ me: o.id })}
                 >
                   {o.label}
                 </button>
               ))}
             </div>
-            {!filters.repos.length && <p className="view-hint muted">“All in selected repos” needs repositories: pick them with the repository button next to the search.</p>}
+            {!filters.repos.length && !filters.owners.length && <p className="view-hint muted">“All in selected repos” needs repositories or organizations: pick them with the repository button next to the search.</p>}
           </section>
           <section>
             <h3>Group by</h3>
@@ -401,18 +413,26 @@ export function InboxFilterBar({
 function RepoSheet({
   open,
   onClose,
-  selected,
-  onChange,
+  filters,
+  set,
   inbox,
 }: {
   open: boolean
   onClose: () => void
-  selected: string[]
-  onChange: (repos: string[]) => void
+  filters: InboxFilters
+  set: (patch: Partial<InboxFilters>) => void
   inbox: InboxPull[] | undefined
 }) {
+  const selected = filters.repos
+  const onChange = (repos: string[]) => set({ repos })
   const [q, setQ] = useState('')
   const { repos, loading } = useRepoChoices(open, inbox)
+  const owners = useMemo(() => {
+    const all = [...filters.owners, ...repos.map((r) => r.split('/')[0])]
+    return [...new Set(all)]
+  }, [repos, filters.owners])
+  const typedOwner = /^[\w.-]+$/.test(q.trim()) && !owners.some((o) => o.toLowerCase() === q.trim().toLowerCase()) ? q.trim() : null
+  const toggleOwner = (o: string) => set({ owners: filters.owners.includes(o) ? filters.owners.filter((x) => x !== o) : [...filters.owners, o] })
   const needle = q.trim().toLowerCase()
   const typed = /^[\w.-]+\/[\w.-]+$/.test(q.trim()) ? q.trim() : null
   const list = useMemo(() => {
@@ -424,10 +444,34 @@ function RepoSheet({
   return (
     <BottomSheet open={open} onClose={onClose} title="Repositories">
       <div className="ifl-repos">
+        <section className="ifl-where">
+          <h3>Organizations</h3>
+          <div className="ifl-wrap">
+            {owners.map((o) => {
+              const on = filters.owners.includes(o)
+              return (
+                <button key={o} type="button" aria-pressed={on} className={`ifl-pick ifl-pick-sm${on ? ' is-on' : ''}`} onClick={() => toggleOwner(o)}>
+                  {o}
+                </button>
+              )
+            })}
+            {typedOwner && (
+              <button type="button" className="ifl-pick ifl-pick-sm" onClick={() => toggleOwner(typedOwner)}>
+                <Icon name="plus" size={13} />
+                {typedOwner}
+              </button>
+            )}
+          </div>
+        </section>
+        <section className="ifl-where">
+          <h3>Visibility</h3>
+          <Segmented value={filters.visibility} options={VISIBILITY} onChange={(visibility) => set({ visibility })} />
+        </section>
+        <h3 className="ifl-where-title">Repositories</h3>
         <label className="ifl-search">
           <Icon name="search" size={17} />
           <input
-            placeholder="Find or type owner/name"
+            placeholder="Find, or type an organization or owner/name"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             autoCapitalize="off"
@@ -461,8 +505,8 @@ function RepoSheet({
           {!loading && list.length === 0 && !typed && <div className="muted ifl-note">No repository matches.</div>}
         </div>
         <div className="ifl-sheet-actions">
-          <button type="button" className="btn" onClick={() => onChange([])} disabled={!selected.length}>
-            All repositories
+          <button type="button" className="btn" onClick={() => set({ repos: [], owners: [], visibility: 'any' })} disabled={!selected.length && !filters.owners.length && filters.visibility === 'any'}>
+            Everywhere
           </button>
           <button type="button" className="btn btn-primary" onClick={onClose}>
             Done

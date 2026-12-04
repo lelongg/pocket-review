@@ -2,6 +2,23 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      (function () {
+        var l = location
+        var q = new URLSearchParams(l.search)
+        var shared = q.has('url') || q.has('text') || q.has('title')
+        var m = l.pathname.match(/^\/([\w.-]+)\/([\w.-]+)\/pulls?\/(\d+)(?:\/(files|changes))?/)
+        if (!m && shared) {
+          var text = [q.get('url'), q.get('text'), q.get('title')].join(' ')
+          m = text.match(/github\.com\/([\w.-]+)\/([\w.-]+)\/pulls?\/(\d+)(?:\/(files|changes))?/i)
+          if (!m) {
+            history.replaceState(null, '', '/#/?open=' + encodeURIComponent(text.trim()))
+            return
+          }
+        }
+        if (m) history.replaceState(null, '', '/#/' + m[1] + '/' + m[2] + '/pull/' + m[3] + (m[4] ? '/files' : ''))
+      })()
+    </script>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />

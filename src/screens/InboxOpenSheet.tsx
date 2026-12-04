@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { parsePullUrl } from '../api/inbox'
 import { BottomSheet } from '../components/BottomSheet'
 
-export function InboxOpenSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function InboxOpenSheet({ open, onClose, initial = '' }: { open: boolean; onClose: () => void; initial?: string }) {
   const navigate = useNavigate()
-  const [value, setValue] = useState('')
+  const [value, setValue] = useState(initial)
   const parsed = parsePullUrl(value)
   const canPaste = typeof navigator !== 'undefined' && !!navigator.clipboard?.readText
 

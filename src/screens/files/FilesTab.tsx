@@ -10,6 +10,8 @@ import { FileList } from './FileList'
 import { FileReader } from './FileReader'
 import { groupThreads, sortFiles } from './model'
 import { parseLineFocus } from './openAt'
+import { formatRange, parseRange, useRangeFiles, useResolvedSpan, type RangeSpec } from './range'
+import { RangeScope } from './RangeScope'
 import { useWrapPref } from './prefs'
 import './FilesTab.css'
 
@@ -24,9 +26,18 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
   const viewedQ = useViewedStates(prRef)
   const { mutate: mutateViewed } = useSetViewed(prRef, pr)
   const review = usePendingReview(prRef)
-  const nav = useCodeNavigation({ prRef, baseSha: pr.base.sha, headSha: pr.head.sha })
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
+  const rangeParam = params.get('range')
+  const spec = useMemo(() => parseRange(rangeParam), [rangeParam])
+  const { span, pending: spanPending } = useResolvedSpan(prRef, pr, spec)
+  const rangeQ = useRangeFiles(prRef, pr, filesQ.data, span, spec.kind === 'review')
+  const viewPr = useMemo(
+    () => (span ? { ...pr, base: { ...pr.base, sha: span.base }, head: { ...pr.head, sha: span.head } } : pr),
+    [pr, span],
+  )
+  const commentSide = !span ? 'any' : span.head === pr.head.sha ? 'right' : 'none'
+  const nav = useCodeNavigation({ prRef, baseSha: viewPr.base.sha, headSha: viewPr.head.sha })
   const [wrap, toggleWrap] = useWrapPref()
   const [filter, setFilter] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -36,8 +47,12 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
   const listScroll = useRef(0)
   const pushed = useRef(false)
 
-  const files = useMemo(() => sortFiles(filesQ.data ?? []), [filesQ.data])
-  const threadsByPath = useMemo(() => groupThreads(commentsQ.data ?? []), [commentsQ.data])
+  const files = useMemo(() => sortFiles((span ? rangeQ.data?.files : filesQ.data) ?? []), [span, rangeQ.data, filesQ.data])
+  const threadsByPath = useMemo(() => {
+    const all = commentsQ.data ?? []
+    if (commentSide === 'any') return groupThreads(all)
+    return groupThreads(all.map((c) => (commentSide === 'none' || c.side === 'LEFT' ? { ...c, line: null } : c)))
+  }, [commentsQ.data, commentSide])
   const viewed = viewedQ.data
 
   const commentCounts = useMemo(() => {
@@ -65,6 +80,27 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
       ),
     [setParams],
   )
+
+  const setRange = useCallback(
+    (next: RangeSpec) =>
+      setParams(
+        (p) => {
+          const n = new URLSearchParams(p)
+          const v = formatRange(next)
+          if (v) n.set('range', v)
+          else n.delete('range')
+          n.delete('file')
+          n.delete('line')
+          n.delete('side')
+          return n
+        },
+        { replace: true },
+      ),
+    [setParams],
+  )
+
+  const scope = <RangeScope prRef={prRef} pr={pr} spec={spec} range={rangeQ.data} onChange={setRange} />
+  const rangeError = span ? rangeQ.error : null
 
   const scrollToTabTop = useCallback(() => {
     const el = rootRef.current
@@ -156,7 +192,20 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
   }
 
   let content
-  if (filesQ.isPending) content = <Spinner label="Loading files…" />
+  if (filesQ.isPending || spanPending) content = <Spinner label="Loading files…" />
+  else if (span && rangeQ.isPending) content = <Spinner label="Comparing commits…" />
+  else if (rangeError)
+    content = (
+      <div className="error-box">
+        <div>Couldn't compare these commits: {rangeError.message}</div>
+        <button className="btn files-retry" onClick={() => rangeQ.refetch()}>
+          Retry
+        </button>
+        <button className="btn files-retry" onClick={() => setRange({ kind: 'all' })}>
+          Show all changes
+        </button>
+      </div>
+    )
   else if (filesQ.error)
     content = (
       <div className="error-box">
@@ -166,12 +215,24 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         </button>
       </div>
     )
+  else if (!files.length && span)
+    content = (
+      <div className="flist">
+        <div className="flist-toolbar">{scope}</div>
+        <div className="range-empty">
+          <div className="muted">{spec.kind === 'review' ? 'Nothing new since your last review.' : 'No file changes in these commits.'}</div>
+          <button className="btn" onClick={() => setRange({ kind: 'all' })}>
+            Show all changes
+          </button>
+        </div>
+      </div>
+    )
   else if (!files.length) content = <div className="files-empty muted">No files changed.</div>
   else if (index >= 0)
     content = (
       <FileReader
         prRef={prRef}
-        pr={pr}
+        pr={viewPr}
         files={files}
         index={index}
         direction={direction}
@@ -188,6 +249,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         onCodeTap={nav.onCodeTap}
         focus={focus}
         onFocusDone={clearFocus}
+        commentSide={commentSide}
       />
     )
   else
@@ -202,6 +264,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         commentCounts={commentCounts}
         pendingCount={review.comments.length}
         onOpenReview={() => setSheetOpen(true)}
+        scope={scope}
       />
     )
 

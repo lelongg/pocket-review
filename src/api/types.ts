@@ -94,6 +94,7 @@ export interface Review {
   state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED' | 'PENDING'
   submitted_at: string
   html_url: string
+  commit_id?: string | null
 }
 
 export interface PrRef {

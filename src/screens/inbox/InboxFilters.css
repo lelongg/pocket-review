@@ -364,3 +364,17 @@
   padding-top: 4px;
   font-size: 13px;
 }
+
+.tabs-row {
+  padding-left: 2px;
+}
+
+.tabs-row.is-off .ifl-level-name {
+  color: var(--fg-muted);
+  text-decoration: line-through;
+}
+
+.tabs-kind {
+  margin-right: 4px;
+  font-size: 12px;
+}

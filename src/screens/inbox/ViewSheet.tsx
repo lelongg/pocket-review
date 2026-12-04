@@ -11,7 +11,6 @@ export function ViewSheet({
   onSave,
   onClose,
   onDelete,
-  onMove,
 }: {
   open: boolean
   title: string
@@ -20,7 +19,6 @@ export function ViewSheet({
   onSave: (name: string, base: SectionId) => void
   onClose: () => void
   onDelete?: () => void
-  onMove?: (dir: -1 | 1) => void
 }) {
   const [name, setName] = useState(initialName)
   const [base, setBase] = useState<SectionId>(initialBase)
@@ -62,16 +60,6 @@ export function ViewSheet({
           </div>
           <p className="view-hint muted">The view keeps the search, repositories, filters, grouping and sort you set while it is open.</p>
         </section>
-        {onMove && (
-          <section className="view-row">
-            <button type="button" className="btn" onClick={() => onMove(-1)}>
-              Move left
-            </button>
-            <button type="button" className="btn" onClick={() => onMove(1)}>
-              Move right
-            </button>
-          </section>
-        )}
         <div className="ifl-sheet-actions">
           {onDelete && (
             <button type="button" className="btn btn-danger-ghost" onClick={() => (confirm ? (onDelete(), onClose()) : setConfirm(true))}>

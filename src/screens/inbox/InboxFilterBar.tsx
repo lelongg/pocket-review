@@ -63,13 +63,13 @@ function Segmented<T extends string>({
 }
 
 const ME: { id: MeFilter; label: string }[] = [
-  { id: 'review', label: 'Review requested' },
-  { id: 'author', label: 'Author' },
-  { id: 'assigned', label: 'Assigned' },
-  { id: 'mentioned', label: 'Mentioned' },
-  { id: 'involved', label: 'Involved' },
-  { id: 'others', label: 'Involved, not author' },
-  { id: 'any', label: 'Anyone' },
+  { id: 'review', label: 'Waiting for my review' },
+  { id: 'author', label: 'Opened by me' },
+  { id: 'assigned', label: 'Assigned to me' },
+  { id: 'mentioned', label: 'Mentioning me' },
+  { id: 'involved', label: 'I’m involved in' },
+  { id: 'others', label: 'Involving me, not mine' },
+  { id: 'any', label: 'All in selected repos' },
 ]
 
 const STATE: { id: StateFilter; label: string }[] = [
@@ -234,7 +234,7 @@ export function InboxFilterBar({
   const revert = (k: keyof InboxFilters) => () => set({ [k]: saved[k] })
   const text_ = (v: string, empty: string) => v.trim() || empty
   const chips: { key: string; text: string; clear: () => void }[] = [
-    ...(same('me') ? [] : [{ key: 'm', text: `Me: ${label(ME, filters.me).toLowerCase()}`, clear: revert('me') }]),
+    ...(same('me') ? [] : [{ key: 'm', text: label(ME, filters.me), clear: revert('me') }]),
     ...(same('state') ? [] : [{ key: 'st', text: `State ${label(STATE, filters.state).toLowerCase()}`, clear: revert('state') }]),
     ...(same('repos') ? [] : [{ key: 'r', text: filters.repos.length ? filters.repos.map((r) => r.split('/')[1] ?? r).join(', ') : 'All repos', clear: revert('repos') }]),
     ...(same('author') ? [] : [{ key: 'a', text: `by ${text_(filters.author, 'anyone')}`, clear: revert('author') }]),
@@ -312,17 +312,7 @@ export function InboxFilterBar({
       <BottomSheet open={sheet === 'all'} onClose={() => setSheet(null)} title="Filters">
         <div className="ifl-sheet">
           <section>
-            <h3>Group by</h3>
-            <GroupLevels
-              value={filters.group}
-              onChange={(group) => set({ group })}
-              labels={filters.groupLabels}
-              labelOptions={labelOptions}
-              onLabels={(groupLabels) => set({ groupLabels })}
-            />
-          </section>
-          <section>
-            <h3>Me</h3>
+            <h3>Show pull requests</h3>
             <div className="ifl-wrap" role="radiogroup">
               {ME.map((o) => (
                 <button
@@ -331,12 +321,24 @@ export function InboxFilterBar({
                   role="radio"
                   aria-checked={filters.me === o.id}
                   className={`ifl-pick${filters.me === o.id ? ' is-on' : ''}`}
+                  disabled={o.id === 'any' && !filters.repos.length && filters.me !== 'any'}
                   onClick={() => set({ me: o.id })}
                 >
                   {o.label}
                 </button>
               ))}
             </div>
+            {!filters.repos.length && <p className="view-hint muted">“All in selected repos” needs repositories: pick them with the repository button next to the search.</p>}
+          </section>
+          <section>
+            <h3>Group by</h3>
+            <GroupLevels
+              value={filters.group}
+              onChange={(group) => set({ group })}
+              labels={filters.groupLabels}
+              labelOptions={labelOptions}
+              onLabels={(groupLabels) => set({ groupLabels })}
+            />
           </section>
           <section>
             <h3>State</h3>

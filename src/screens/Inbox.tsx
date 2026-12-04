@@ -181,10 +181,10 @@ export function Inbox() {
           {broad && (
             <div className="inbox-empty">
               <div className="inbox-empty-icon">
-                <Icon name="filter" size={30} />
+                <Icon name="repo" size={30} />
               </div>
-              <h2>Narrow it down</h2>
-              <p className="muted">With “Me: anyone” this tab would search every pull request on GitHub. Pick a repository, an author or a label, type a search, or choose a role in Filters.</p>
+              <h2>Pick repositories</h2>
+              <p className="muted">This tab shows all pull requests in the repositories you select. Choose them with the repository button next to the search.</p>
             </div>
           )}
           {!broad && current?.isPending && Array.from({ length: 7 }, (_, i) => <InboxRowSkeleton key={i} />)}

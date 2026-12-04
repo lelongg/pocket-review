@@ -258,6 +258,7 @@ export function DiffView({
   onFocusDone,
   foldRequest,
   onFoldState,
+  commentSide = 'any',
 }: {
   prRef: PrRef
   pr: PullRequest
@@ -270,6 +271,7 @@ export function DiffView({
   onFocusDone?: () => void
   foldRequest?: FoldRequest | null
   onFoldState?: (state: FoldState) => void
+  commentSide?: 'any' | 'right' | 'none'
 }) {
   const parsed = useMemo(() => parsePatch(file.patch ?? ''), [file.patch])
   const sources = useMemo(() => fileSources(pr, file), [pr, file])
@@ -372,6 +374,7 @@ export function DiffView({
 
   const onTap = useCallback(
     (i: number) => {
+      if (commentSide === 'none' || (commentSide === 'right' && parsed.lines[i].kind === 'del')) return
       setSel((cur) => {
         if (!cur) return { anchor: i, focus: i }
         const lo = Math.min(cur.anchor, cur.focus)
@@ -383,7 +386,7 @@ export function DiffView({
       })
       resetPost()
     },
-    [parsed, resetPost],
+    [parsed, resetPost, commentSide],
   )
 
   useEffect(() => {

@@ -12,6 +12,7 @@
   "dependencies": {
     "@arborium/arborium": "^2.18.2",
     "@tanstack/react-query": "^5.108.4",
+    "diff": "^8.0.4",
     "dompurify": "^3.5.1",
     "highlight.js": "^11.12.0",
     "marked": "^18.4.0",

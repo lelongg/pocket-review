@@ -32,6 +32,7 @@ export function FileReader({
   onCodeTap,
   focus,
   onFocusDone,
+  commentSide,
 }: {
   prRef: PrRef
   pr: PullRequest
@@ -51,6 +52,7 @@ export function FileReader({
   onCodeTap?: (tap: CodeTap) => boolean
   focus?: LineFocus | null
   onFocusDone?: () => void
+  commentSide?: 'any' | 'right' | 'none'
 }) {
   const file = files[index]
   const { dir, base } = splitPath(file.filename)
@@ -140,6 +142,7 @@ export function FileReader({
             onCodeTap={onCodeTap}
             focus={focus}
             onFocusDone={onFocusDone}
+            commentSide={commentSide}
           />
         ) : (
           <NoPatch pr={pr} file={file} />

@@ -179,6 +179,20 @@ function planFocus(
   return { index: parsed.hunks[gap.index]?.lines[0]?.index ?? parsed.lines.length, gap: { index: gap.index, expansion } }
 }
 
+type Segment = { line: DiffLine } | { change: DiffLine[] }
+
+function segments(lines: DiffLine[], flip: boolean): Segment[] {
+  if (!flip) return lines.map((line) => ({ line }))
+  const out: Segment[] = []
+  for (const line of lines) {
+    const last = out[out.length - 1]
+    if (line.kind === 'ctx') out.push({ line })
+    else if (last && 'change' in last) last.change.push(line)
+    else out.push({ change: [line] })
+  }
+  return out
+}
+
 function Block({ children }: { children: ReactNode }) {
   return <div className="dl-block">{children}</div>
 }
@@ -188,19 +202,23 @@ export function DiffView({
   pr,
   file,
   wrap,
+  flip = false,
   threads,
   onCodeTap,
   focus,
   onFocusDone,
+  commentSide = 'any',
 }: {
   prRef: PrRef
   pr: PullRequest
   file: PullFile
   wrap: boolean
+  flip?: boolean
   threads: Thread[] | undefined
   onCodeTap?: (tap: CodeTap) => boolean
   focus?: LineFocus | null
   onFocusDone?: () => void
+  commentSide?: 'any' | 'right' | 'none'
 }) {
   const parsed = useMemo(() => parsePatch(file.patch ?? ''), [file.patch])
   const sources = useMemo(() => fileSources(pr, file), [pr, file])
@@ -259,6 +277,7 @@ export function DiffView({
 
   const onTap = useCallback(
     (i: number) => {
+      if (commentSide === 'none' || (commentSide === 'right' && parsed.lines[i].kind === 'del')) return
       setSel((cur) => {
         if (!cur) return { anchor: i, focus: i }
         const lo = Math.min(cur.anchor, cur.focus)
@@ -270,7 +289,7 @@ export function DiffView({
       })
       resetPost()
     },
-    [parsed, resetPost],
+    [parsed, resetPost, commentSide],
   )
 
   useEffect(() => {
@@ -507,7 +526,7 @@ export function DiffView({
   const truncated = parsed.lines.length > limit
 
   return (
-    <div ref={rootRef} className={`diff ${wrap ? 'diff-wrap' : 'diff-nowrap'}`} style={{ ['--num-w' as string]: `${String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length}ch` }}>
+    <div ref={rootRef} className={`diff ${wrap ? 'diff-wrap' : 'diff-nowrap'}${flip ? ' diff-flip' : ''}`} style={{ ['--num-w' as string]: `${String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length}ch` }}>
       <div className="diff-scroll">
         <div className="diff-inner">
           {parsed.hunks.map((h, hi2) => {
@@ -515,12 +534,26 @@ export function DiffView({
             return (
               <div key={hi2} className="diff-hunk">
                 {renderGap(gaps[hi2], h)}
-                {h.lines.map((line) => {
-                  if (line.index >= limit) return null
+                {segments(h.lines.filter((line) => line.index < limit), flip).map((seg) => {
+                  if ('line' in seg) {
+                    const line = seg.line
+                    return (
+                      <Fragment key={line.index}>
+                        <DiffRow line={line} html={htmlFor(line)} selected={line.index >= lo && line.index <= hi} onTap={onTap} />
+                        {renderAfter(line)}
+                      </Fragment>
+                    )
+                  }
+                  const row = (line: DiffLine) => (
+                    <DiffRow key={line.index} line={line} html={htmlFor(line)} selected={line.index >= lo && line.index <= hi} onTap={onTap} />
+                  )
                   return (
-                    <Fragment key={line.index}>
-                      <DiffRow line={line} html={htmlFor(line)} selected={line.index >= lo && line.index <= hi} onTap={onTap} />
-                      {renderAfter(line)}
+                    <Fragment key={seg.change[0].index}>
+                      <div className="dl-change">
+                        <div className="dl-side dl-side-old">{seg.change.filter((l) => l.kind === 'del').map(row)}</div>
+                        <div className="dl-side dl-side-new">{seg.change.filter((l) => l.kind === 'add').map(row)}</div>
+                      </div>
+                      {seg.change.flatMap(renderAfter)}
                     </Fragment>
                   )
                 })}

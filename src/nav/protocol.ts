@@ -63,6 +63,11 @@ export interface RefTarget {
   at?: { path: string; line: number; column: number }
 }
 
+export interface Hover {
+  signature: string
+  docs?: string
+}
+
 export interface Resolution {
   name: string
   kind?: SymbolKind
@@ -73,7 +78,7 @@ export interface Resolution {
   candidates: Loc[]
   partial: boolean
   target: RefTarget
-  hover?: { signature: string; docs?: string }
+  hover?: Hover
 }
 
 export interface RefHit {

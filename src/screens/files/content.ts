@@ -65,6 +65,10 @@ export function fileSources(pr: PullRequest, file: PullFile): { head: FileSource
   }
 }
 
+export function fetchFileContent(qc: QueryClient, src: FileSource) {
+  return qc.fetchQuery(contentOptions(src))
+}
+
 export function useFileContent(src: FileSource | null, enabled = true) {
   return useQuery({
     ...contentOptions(src ?? { repo: '_/_', fallbackRepo: '_/_', sha: '', path: '' }),

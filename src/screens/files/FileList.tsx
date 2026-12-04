@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import type { PullFile } from '../../api/types'
 import type { ViewedMap } from './api'
 import { ArrowRight, ChatIcon, CloseIcon, SearchIcon, StatusIcon } from './icons'
@@ -17,6 +17,7 @@ export function FileList({
   commentCounts,
   pendingCount,
   onOpenReview,
+  scope,
 }: {
   files: PullFile[]
   viewed: ViewedMap | undefined
@@ -27,6 +28,7 @@ export function FileList({
   commentCounts: Map<string, number>
   pendingCount: number
   onOpenReview: () => void
+  scope?: ReactNode
 }) {
   const viewedCount = files.filter((f) => viewed?.[f.filename] === 'VIEWED').length
   const totals = useMemo(
@@ -53,6 +55,7 @@ export function FileList({
   return (
     <div className="flist">
       <div className="flist-toolbar">
+        {scope}
         <label className="flist-search">
           <SearchIcon size={18} />
           <input

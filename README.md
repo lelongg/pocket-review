@@ -4,6 +4,16 @@ A mobile-first web app to review GitHub pull requests from your phone: inbox of 
 
 The app is a static single-page app that talks to `api.github.com` directly from the browser. The only server-side piece is the OAuth code exchange at `/api/oauth`, because GitHub does not allow that exchange from a browser (no CORS on `github.com/login/oauth/access_token`) and it needs the client secret. The token is then kept in the browser's `localStorage` only.
 
+## Offline and instant start
+
+Every GitHub response the app fetches is also written to IndexedDB, one entry per query, so screens open from that copy straight away and refresh in the background. Restoring is lazy (a query reads its own entry the first time it runs), which keeps start-up cheap even with many cached file contents. Entries are tied to a hash of the current token, expire after 14 days and are evicted least-recently-used first once they exceed a budget of 30 % of the storage quota (capped at 200 MB); everything is wiped on sign-out. The app asks the browser for persistent storage so iOS and Android do not evict it under pressure.
+
+The app considers itself offline when the browser says so or when a request to GitHub fails at the network level; it then probes `api.github.com/rate_limit` every 15 s and shows an "Offline" chip in the top bar until a request goes through.
+
+## Reviewing only what changed
+
+The Files tab has a scope picker above the file list. "Since your last review" finds the commit your latest submitted review was made on and shows only the files and hunks that changed between it and the head. When the branch still contains that commit, the diff comes from GitHub's compare API, limited to the files the pull request touches so that merges from the base branch stay out of the way. When the branch was force-pushed or rebased, the reviewed commit is no longer an ancestor of the head, so the app compares each file of the pull request between the two trees itself and builds the hunks in the browser. The same picker selects a single commit or a range of commits. Comments can still be written on new lines while the range ends at the head; ranges that end on an older commit are read-only, because GitHub anchors review comments to the pull request diff.
+
 ## Deploying on Cloudflare
 
 The repository deploys either as a Worker with static assets (`wrangler.jsonc`, `worker/index.ts`) or as a Pages project (`functions/api/oauth.ts`). Both serve `dist` and the same `/api/oauth` endpoint.
@@ -31,6 +41,15 @@ npm run dev
 ```
 
 `npm run build` type-checks and builds to `dist/`. `npx wrangler dev` runs the built app together with the OAuth endpoint.
+
+## Precise TypeScript navigation
+
+Tapping a symbol in a TypeScript or JavaScript file runs the real TypeScript language service (the JavaScript build of TypeScript 6, aliased as `typescript-js`, since TypeScript 7 is native code) in a dedicated web worker, `src/nav/ts/`. Definitions, references and hover are resolved with full type information; whenever the service fails or runs past its time budget the tree-sitter engine answers instead.
+
+- The worker chunk (about 1 MB gzipped) is only downloaded for pull requests that touch TypeScript or JavaScript, two seconds after opening them (never with Save-Data), and the service worker caches it.
+- The program is built lazily from the tapped file: only the files it imports are read, through the same GitHub blob cache as the tree-sitter engine, plus the `.d.ts` files of its tsconfig project. References add the files that contain the name, scanned closest first and capped at 400.
+- The nearest `tsconfig.json` or `jsconfig.json` is honoured, including `extends` (local or from npm), project `references` (the project that includes the file is picked), `paths`, `customConditions` and `types`.
+- Dependency types come from jsDelivr, file by file, at the version in `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` or `bun.lock` (falling back to the declared range). With a lockfile, packages it does not list are treated as not installed. Workspace packages resolve to their sources in the repository. Standard library files come from the matching `typescript` release. Everything fetched is kept in the Cache API, and the worker stops fetching at 96 MB of source text.
 
 ## Scopes
 

@@ -178,3 +178,19 @@
     transform: translateY(8px);
   }
 }
+
+.files-bottombar .hold-old {
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 0 12px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.files-bottombar .hold-old.is-held {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}

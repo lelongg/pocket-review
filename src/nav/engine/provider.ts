@@ -1,4 +1,4 @@
-import type { InitParams, LangId, RefTarget, References, Resolution, Side, TapRequest } from '../protocol.ts'
+import type { InitParams, LangId, PeekResult, RefTarget, References, Resolution, Side, TapRequest } from '../protocol.ts'
 import type { Analysis, Parsed } from './core.ts'
 
 export interface ProviderHost {
@@ -13,8 +13,9 @@ export interface ProviderHost {
 
 export interface NavProvider {
   id: string
-  init?(p: InitParams): void
   handles(lang: LangId): boolean
   definition(tap: TapRequest, lang: LangId): Promise<Resolution | null>
   references?(target: RefTarget): Promise<References | null>
+  init?(params: InitParams): void
+  peek?(side: Side, path: string, line: number, before: number, after: number): Promise<PeekResult | null>
 }

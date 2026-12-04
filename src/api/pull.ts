@@ -24,6 +24,7 @@ export interface Commit {
   html_url: string
   commit: { message: string; author: { name: string; date: string } | null; committer: { date: string } | null }
   author: User | null
+  parents?: { sha: string }[]
 }
 
 export type CheckState = 'success' | 'failure' | 'pending' | 'neutral' | 'skipped'

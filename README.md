@@ -12,6 +12,10 @@ The app considers itself offline when the browser says so or when a request to G
 
 Pull requests waiting for your review (up to 12) are downloaded in the background once the inbox loads: details, files, comments, threads, reviews, viewed state and, unless Data Saver or a 2G connection is on, the head and base contents of each changed file (up to 80 files, skipping files with more than 4,000 changed lines). A pull request is only fetched again when its `updatedAt` changes, and file contents already stored are never downloaded twice.
 
+## Reviewing only what changed
+
+The Files tab has a scope picker above the file list. "Since your last review" finds the commit your latest submitted review was made on and shows only the files and hunks that changed between it and the head. When the branch still contains that commit, the diff comes from GitHub's compare API, limited to the files the pull request touches so that merges from the base branch stay out of the way. When the branch was force-pushed or rebased, the reviewed commit is no longer an ancestor of the head, so the app compares each file of the pull request between the two trees itself and builds the hunks in the browser. The same picker selects a single commit or a range of commits. Comments can still be written on new lines while the range ends at the head; ranges that end on an older commit are read-only, because GitHub anchors review comments to the pull request diff.
+
 ## Deploying on Cloudflare
 
 The repository deploys either as a Worker with static assets (`wrangler.jsonc`, `worker/index.ts`) or as a Pages project (`functions/api/oauth.ts`). Both serve `dist` and the same `/api/oauth` endpoint.
@@ -39,6 +43,15 @@ npm run dev
 ```
 
 `npm run build` type-checks and builds to `dist/`. `npx wrangler dev` runs the built app together with the OAuth endpoint.
+
+## Precise TypeScript navigation
+
+Tapping a symbol in a TypeScript or JavaScript file runs the real TypeScript language service (the JavaScript build of TypeScript 6, aliased as `typescript-js`, since TypeScript 7 is native code) in a dedicated web worker, `src/nav/ts/`. Definitions, references and hover are resolved with full type information; whenever the service fails or runs past its time budget the tree-sitter engine answers instead.
+
+- The worker chunk (about 1 MB gzipped) is only downloaded for pull requests that touch TypeScript or JavaScript, two seconds after opening them (never with Save-Data), and the service worker caches it.
+- The program is built lazily from the tapped file: only the files it imports are read, through the same GitHub blob cache as the tree-sitter engine, plus the `.d.ts` files of its tsconfig project. References add the files that contain the name, scanned closest first and capped at 400.
+- The nearest `tsconfig.json` or `jsconfig.json` is honoured, including `extends` (local or from npm), project `references` (the project that includes the file is picked), `paths`, `customConditions` and `types`.
+- Dependency types come from jsDelivr, file by file, at the version in `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` or `bun.lock` (falling back to the declared range). With a lockfile, packages it does not list are treated as not installed. Workspace packages resolve to their sources in the repository. Standard library files come from the matching `typescript` release. Everything fetched is kept in the Cache API, and the worker stops fetching at 96 MB of source text.
 
 ## Scopes
 

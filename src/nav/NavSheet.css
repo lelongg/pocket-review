@@ -181,6 +181,31 @@
   border: 1px solid var(--border-muted);
 }
 
+.nav-hover {
+  border: 1px solid var(--border-muted);
+  border-radius: var(--radius);
+  background: var(--bg-inset);
+  padding: 8px 10px;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.nav-hover-sig {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+}
+
+.nav-hover-docs {
+  margin: 6px 0 0;
+  font-size: 13px;
+  white-space: pre-wrap;
+  color: var(--fg-muted);
+}
+
 .nav-snippet {
   margin-top: 4px;
   padding: 6px 0;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { HistoryIcon } from './icons'
 
 const ATTR = 'data-diff-old'
+const THUMB_GAIN = 2.5
 
 function show(on: boolean) {
   if (on) document.documentElement.setAttribute(ATTR, '')
@@ -24,9 +25,25 @@ export function HoldOldButton() {
       show(false)
       setHeld(false)
     }
+    const ys = new Map<number, number>()
+    const move = (e: globalThis.PointerEvent) => {
+      if (pointer.current == null || e.pointerType === 'mouse') return
+      const last = ys.get(e.pointerId)
+      ys.set(e.pointerId, e.clientY)
+      if (last == null) return
+      const gain = e.pointerId === pointer.current ? THUMB_GAIN : 1
+      window.scrollBy(0, (last - e.clientY) * gain)
+    }
+    const forget = (e: globalThis.PointerEvent) => ys.delete(e.pointerId)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', forget)
+    window.addEventListener('pointercancel', forget)
     window.addEventListener('blur', release)
     document.addEventListener('visibilitychange', release)
     return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', forget)
+      window.removeEventListener('pointercancel', forget)
       window.removeEventListener('blur', release)
       document.removeEventListener('visibilitychange', release)
       show(false)

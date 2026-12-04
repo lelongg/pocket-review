@@ -12,7 +12,7 @@ import { InboxOpenSheet } from './InboxOpenSheet'
 import { InboxRow, InboxRowSkeleton } from './InboxRow'
 import { activeCount, viewQuery, type MeFilter } from './inbox/filters'
 import { InboxFilterBar } from './inbox/InboxFilterBar'
-import { groupPulls, type PullGroup } from './inbox/grouping'
+import { foldKeys, groupPulls, type PullGroup } from './inbox/grouping'
 import { useDrafts, useInboxViews, type InboxView } from './inbox/views'
 import { ViewSheet } from './inbox/ViewSheet'
 import { TabsSheet } from './inbox/TabsSheet'
@@ -49,7 +49,20 @@ function GroupSection({ group: g, folded, onToggle }: { group: PullGroup; folded
         </button>
       )}
       {!shut && g.groups.map((c) => <GroupSection key={c.key} group={c} folded={folded} onToggle={onToggle} />)}
-      {!shut && g.nodes.map((n) => <InboxRow key={`${g.key}:${n.pull.id}`} pull={n.pull} depth={n.depth} />)}
+      {!shut &&
+        g.nodes
+          .filter((n) => !n.ancestors.some((a) => folded.has(`stack:${g.key}:${a}`)))
+          .map((n) => {
+            const key = `stack:${g.key}:${n.pull.id}`
+            return (
+              <InboxRow
+                key={`${g.key}:${n.pull.id}`}
+                pull={n.pull}
+                depth={n.depth}
+                fold={n.kids ? { shut: folded.has(key), count: n.kids, onToggle: () => onToggle(key) } : undefined}
+              />
+            )
+          })}
     </section>
   )
 }
@@ -106,6 +119,9 @@ export function Inbox() {
 
   const data = current.data?.[view.id]
   const groups = data ? groupPulls(data.pulls, filters.group) : undefined
+  const foldable = groups ? foldKeys(groups) : []
+  const allShut = foldable.length > 0 && foldable.every((k) => folded.has(k))
+  const toggleAll = () => setFolded(allShut ? new Set() : new Set(foldable))
   const empty = EMPTY[filters.me]
   const narrowed = !!filters.text.trim() || activeCount(filters) - (filters.me !== 'any' ? 1 : 0) - (filters.state !== 'all' ? 1 : 0) > 0 || !empty
   const review = shown.find((v) => v.filters.me === 'review' && v.filters.state === 'open')
@@ -155,7 +171,7 @@ export function Inbox() {
             <Icon name="edit" size={16} />
           </button>
         </nav>
-        <InboxFilterBar key={view.id} filters={filters} saved={view.filters} onChange={setFilters} onSave={saveFilters} inbox={data?.pulls} />
+        <InboxFilterBar key={view.id} filters={filters} saved={view.filters} onChange={setFilters} onSave={saveFilters} inbox={data?.pulls} foldAll={foldable.length ? { shut: allShut, onToggle: toggleAll } : undefined} />
       </TopBar>
 
       <PullToRefresh onRefresh={() => current.refetch()}>

@@ -322,3 +322,32 @@
   border-bottom: 2px solid var(--border);
   border-bottom-left-radius: 6px;
 }
+
+.inbox-stack {
+  position: relative;
+}
+
+.inbox-stack-toggle {
+  position: absolute;
+  left: calc(10px + var(--depth, 0) * 18px);
+  top: 29px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.inbox-stack-toggle.is-shut {
+  color: var(--accent);
+}
+
+.inbox-pill.pill-stack {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent);
+}

@@ -4,6 +4,7 @@ import { rest } from '../../api/client'
 import type { InboxPull } from '../../api/inbox'
 import { BottomSheet } from '../../components/BottomSheet'
 import { Icon } from '../../components/Icon'
+import { FoldAllIcon, UnfoldAllIcon } from '../files/icons'
 import {
   activeCount,
   DEFAULT_FILTERS,
@@ -164,7 +165,9 @@ export function InboxFilterBar({
   onChange,
   onSave,
   inbox,
+  foldAll,
 }: {
+  foldAll?: { shut: boolean; onToggle: () => void }
   filters: InboxFilters
   saved: InboxFilters
   onChange: (f: InboxFilters) => void
@@ -230,6 +233,11 @@ export function InboxFilterBar({
             </button>
           )}
         </label>
+        {foldAll && (
+          <button type="button" className="ifl-btn" onClick={foldAll.onToggle} aria-label={foldAll.shut ? 'Expand all' : 'Collapse all'} title={foldAll.shut ? 'Expand all' : 'Collapse all'}>
+            {foldAll.shut ? <UnfoldAllIcon size={17} /> : <FoldAllIcon size={17} />}
+          </button>
+        )}
         <button type="button" className={`ifl-btn${filters.repos.length ? ' is-on' : ''}`} onClick={() => setSheet('repos')} aria-label="Repositories">
           <Icon name="repo" size={17} />
           {filters.repos.length > 0 && <span className="ifl-count">{filters.repos.length}</span>}

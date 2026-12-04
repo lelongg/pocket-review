@@ -344,14 +344,19 @@ function mb(n: number) {
 
 function EngineLine({ engine }: { engine?: EngineStatus }) {
   if (!engine || engine.state === 'ready') return null
-  if (engine.state === 'failed') return <div className="nav-progress muted">{engine.label} unavailable, answers are approximate</div>
+  if (engine.state === 'failed')
+    return (
+      <div className="nav-progress muted">
+        {engine.label} unavailable{engine.detail ? ` (${engine.detail})` : ''}, answers are approximate
+      </div>
+    )
   const pct = engine.state === 'download' && engine.total ? Math.round(((engine.loaded ?? 0) / engine.total) * 100) : null
   const text =
     engine.state === 'download'
       ? `Downloading ${engine.label}${engine.total ? ` ${mb(engine.loaded ?? 0)}/${mb(engine.total)} MB` : '…'}`
       : engine.state === 'starting'
         ? `Starting ${engine.label}…`
-        : `${engine.label} is indexing the project…`
+        : `${engine.label} is indexing the project${engine.detail ? ` (${engine.detail})` : ''}…`
   return (
     <div className="nav-progress muted" aria-live="polite">
       <span>{text}</span>

@@ -212,7 +212,7 @@ async function handle(req: HostRequest) {
   switch (req.t) {
     case 'support': {
       const s = await checkSupport().catch((e) => ({ ok: false, problems: [String(e)] }))
-      post({ t: 'reply', rid: req.rid, ok: true, result: s.ok })
+      post({ t: 'reply', rid: req.rid, ok: true, result: s.ok ? [] : s.problems.length ? s.problems : ['unsupported browser'] })
       return
     }
     case 'exec': {

@@ -1,6 +1,6 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useInbox } from '../api/inbox'
+import { useInbox, useMorePulls, type InboxPull } from '../api/inbox'
 import { useViewer } from '../api/viewer'
 import { usePrefetchPulls } from '../offline/prefetch'
 import { Avatar } from '../components/Avatar'
@@ -34,6 +34,11 @@ function loadActive(): string {
   } catch {
     return 'review'
   }
+}
+
+function dedupe(pulls: InboxPull[]) {
+  const seen = new Set<string>()
+  return pulls.filter((p) => !seen.has(p.id) && !!seen.add(p.id))
 }
 
 function GroupSection({ group: g, folded, onToggle }: { group: PullGroup; folded: Set<string>; onToggle: (key: string) => void }) {
@@ -119,7 +124,29 @@ export function Inbox() {
     })
   }
 
-  const data = current?.data
+  const [moreOn, setMoreOn] = useState<string | null>(null)
+  const viewQ = broad ? null : viewQuery(filters)
+  const grouped = filters.group.length > 0
+  const more = useMorePulls(viewQ, current?.data?.next ?? null, moreOn === viewQ || grouped)
+  const first = current?.data
+  const extra = more.data?.pages.flatMap((p) => p.pulls) ?? []
+  const data = first && { count: first.count, pulls: extra.length ? dedupe([...first.pulls, ...extra]) : first.pulls }
+  const hasMore = !!first?.next && (more.data ? more.hasNextPage : true)
+  const loadMore = () => {
+    if (moreOn !== viewQ && !grouped) setMoreOn(viewQ)
+    else if (more.hasNextPage && !more.isFetchingNextPage) void more.fetchNextPage()
+  }
+  const sentinel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (grouped && more.hasNextPage && !more.isFetching && !more.isError && (data?.pulls.length ?? 0) < 500) void more.fetchNextPage()
+  })
+  useEffect(() => {
+    const el = sentinel.current
+    if (!el || !hasMore) return
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && loadMore(), { rootMargin: '600px' })
+    io.observe(el)
+    return () => io.disconnect()
+  })
   const groups = data ? groupPulls(data.pulls, filters.group, filters.groupLabels) : undefined
   const foldable = groups ? foldKeys(groups) : []
   const allShut = foldable.length > 0 && foldable.every((k) => folded.has(k))
@@ -212,7 +239,16 @@ export function Inbox() {
             <GroupSection key={g.key} group={g} folded={folded} onToggle={toggle} />
           ))}
           {data && data.count > data.pulls.length && (
-            <p className="inbox-more muted">Showing the {data.pulls.length} most recently updated of {data.count}.</p>
+            <div ref={sentinel} className="inbox-more">
+              {hasMore ? (
+                <button type="button" className="btn" onClick={loadMore} disabled={more.isFetching}>
+                  {more.isFetching ? 'Loading…' : `Load more (${data.pulls.length} of ${data.count})`}
+                </button>
+              ) : (
+                <span className="muted">GitHub search stops at {data.pulls.length} of {data.count} results. Narrow the filters to see the rest.</span>
+              )}
+              {more.isError && <span className="muted">Couldn’t load more: {(more.error as Error).message}</span>}
+            </div>
           )}
         </main>
       </PullToRefresh>

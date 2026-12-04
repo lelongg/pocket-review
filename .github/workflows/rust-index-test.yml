@@ -8,6 +8,8 @@ on:
 
 jobs:
   build:
+    permissions:
+      contents: write
     uses: ./.github/workflows/rust-index.yml
     with:
       path: .github/rust-index/fixture

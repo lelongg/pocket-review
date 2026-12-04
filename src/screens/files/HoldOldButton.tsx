@@ -55,7 +55,7 @@ export function HoldOldButton() {
   return (
     <button
       type="button"
-      className={`btn hold-old${held ? ' is-held' : ''}`}
+      className={`hold-old${held ? ' is-held' : ''}`}
       aria-label="Hold to show the old code"
       aria-pressed={held}
       onPointerDown={down}
@@ -67,7 +67,7 @@ export function HoldOldButton() {
       onKeyUp={key(false)}
       onBlur={() => held && press(false)}
     >
-      <HistoryIcon size={20} />
+      <HistoryIcon size={24} />
       <span>Old</span>
     </button>
   )

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { SECTIONS, useInbox, type SectionId } from '../api/inbox'
 import { useViewer } from '../api/viewer'
@@ -12,6 +12,7 @@ import { InboxOpenSheet } from './InboxOpenSheet'
 import { InboxRow, InboxRowSkeleton } from './InboxRow'
 import { filterQuery, sortQualifier, useInboxFilters } from './inbox/filters'
 import { InboxFilterBar } from './inbox/InboxFilterBar'
+import { groupPulls } from './inbox/grouping'
 import './Inbox.css'
 
 const SECTION_KEY = 'pocket-review.inbox-section'
@@ -40,6 +41,7 @@ export function Inbox() {
   const unfiltered = useInbox()
   const [section, setSection] = useState<SectionId>(loadSection)
   const [openSheet, setOpenSheet] = useState(false)
+  const [folded, setFolded] = useState<Set<string>>(() => new Set())
   const [params, setParams] = useSearchParams()
   const shared = params.get('open')
 
@@ -54,6 +56,7 @@ export function Inbox() {
   }
 
   const data = inbox.data?.[section]
+  const groups = useMemo(() => (data ? groupPulls(data.pulls, filters.group) : undefined), [data, filters.group])
   const filtersOn = !!filterQuery(filters) || filters.sort !== 'updated'
   usePrefetchPulls(unfiltered.data?.review.pulls)
 
@@ -121,7 +124,34 @@ export function Inbox() {
               </button>
             </div>
           )}
-          {data?.pulls.map((p) => <InboxRow key={p.id} pull={p} />)}
+          {groups?.map((g) => {
+            const shut = folded.has(g.key)
+            return (
+              <section key={g.key} className="inbox-group">
+                {g.title && (
+                  <button
+                    type="button"
+                    className="inbox-group-head"
+                    aria-expanded={!shut}
+                    onClick={() =>
+                      setFolded((cur) => {
+                        const next = new Set(cur)
+                        if (next.has(g.key)) next.delete(g.key)
+                        else next.add(g.key)
+                        return next
+                      })
+                    }
+                  >
+                    <Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} />
+                    {g.color && <span className="label-chip-dot" style={{ background: `#${g.color}` }} />}
+                    <span className="inbox-group-title">{g.title}</span>
+                    <span className="inbox-group-count">{g.nodes.length}</span>
+                  </button>
+                )}
+                {!shut && g.nodes.map((n) => <InboxRow key={`${g.key}:${n.pull.id}`} pull={n.pull} depth={n.depth} />)}
+              </section>
+            )
+          })}
           {data && data.count > data.pulls.length && (
             <p className="inbox-more muted">Showing the {data.pulls.length} most recently updated of {data.count}.</p>
           )}

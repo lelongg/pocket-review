@@ -4,6 +4,7 @@ export type CheckFilter = 'any' | 'failure' | 'pending' | 'success'
 export type ReviewFilter = 'any' | 'none' | 'required' | 'approved' | 'changes_requested'
 export type DraftFilter = 'any' | 'ready' | 'draft'
 export type SortFilter = 'updated' | 'created' | 'comments' | 'reactions'
+export type GroupBy = 'none' | 'repo' | 'status' | 'label' | 'author'
 
 export interface InboxFilters {
   text: string
@@ -14,6 +15,7 @@ export interface InboxFilters {
   checks: CheckFilter
   review: ReviewFilter
   sort: SortFilter
+  group: GroupBy
 }
 
 export const DEFAULT_FILTERS: InboxFilters = {
@@ -25,6 +27,7 @@ export const DEFAULT_FILTERS: InboxFilters = {
   checks: 'any',
   review: 'any',
   sort: 'updated',
+  group: 'none',
 }
 
 const KEY = 'pocket-review.inbox-filters'

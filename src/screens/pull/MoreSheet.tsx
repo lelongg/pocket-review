@@ -27,7 +27,7 @@ function Action({ icon, label, onClick, danger, href, disabled }: { icon: IconNa
   )
 }
 
-export function MoreSheet({ prRef, pr, open, onClose }: { prRef: PrRef; pr: FullPull; open: boolean; onClose: () => void }) {
+export function MoreSheet({ prRef, pr, open, onClose, onLabels }: { prRef: PrRef; pr: FullPull; open: boolean; onClose: () => void; onLabels: () => void }) {
   const qc = useQueryClient()
   const [copied, setCopied] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
@@ -63,6 +63,7 @@ export function MoreSheet({ prRef, pr, open, onClose }: { prRef: PrRef; pr: Full
       <div className="more-list">
         <Action icon="external" label="Open on GitHub" href={pr.html_url} onClick={onClose} />
         <Action icon={copied ? 'check' : 'copy'} label={copied ? 'Link copied' : 'Copy link'} onClick={copy} />
+        <Action icon="tag" label={pr.labels.length ? `Labels (${pr.labels.length})` : 'Add labels'} onClick={onLabels} />
         <Action
           icon="refresh"
           label="Refresh"

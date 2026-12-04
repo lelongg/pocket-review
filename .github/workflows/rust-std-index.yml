@@ -6,10 +6,12 @@ on:
     paths:
       - .github/rust-index/**
       - .github/workflows/rust-std-index.yml
+      - scripts/rust-glancer-wasm/**
   pull_request:
     paths:
       - .github/rust-index/**
       - .github/workflows/rust-std-index.yml
+      - scripts/rust-glancer-wasm/**
   workflow_run:
     workflows: [LSP bundles]
     types: [completed]
@@ -35,57 +37,50 @@ jobs:
           if [ "${{ github.event_name }}" = workflow_run ]; then
             stale=$(gh api "repos/${{ github.repository }}/releases/tags/$LSP_BUNDLES_TAG" --jq '
               [.assets[] | {(.name): .updated_at}] | add // {}
-              | (.["rust-std-index.tar.gz"] // "") as $index
-              | $index == "" or .["rust-glancer.tar.gz"] > $index or .["rust-std.tar.gz"] > $index')
+              | (.["rust-std-index-wasm.tar.gz"] // "") as $index
+              | $index == "" or .["rust-glancer-wasm.tar.gz"] > $index or .["rust-std.tar.gz"] > $index')
           fi
           echo "stale=$stale" >> "$GITHUB_OUTPUT"
 
   build:
     needs: check
     if: needs.check.outputs.stale == 'true'
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Install Rust Glancer and std sources
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Fetch Rust Glancer (wasm) and std sources
         run: |
           base="https://github.com/${{ github.repository }}/releases/download/$LSP_BUNDLES_TAG"
-          sudo mkdir -p /rg /sysroot /opt/rust-glancer
-          sudo chown "$(id -u):$(id -g)" /rg /sysroot /opt/rust-glancer
-          curl -fsSL -o "$RUNNER_TEMP/rust-glancer.tar.gz" "$base/rust-glancer.tar.gz"
-          curl -fsSL -o "$RUNNER_TEMP/rust-std.tar.gz" "$base/rust-std.tar.gz"
-          tar -xzf "$RUNNER_TEMP/rust-glancer.tar.gz" -C /opt/rust-glancer
-          tar -xzf "$RUNNER_TEMP/rust-std.tar.gz" -C /sysroot
-          file /opt/rust-glancer/bin/rust-glancer
-      - name: Install cargo
-        run: |
-          if ! command -v cargo >/dev/null; then
-            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
-            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          fi
+          mkdir -p "$RUNNER_TEMP/glancer" "$RUNNER_TEMP/sysroot"
+          curl -fsSL "$base/rust-glancer-wasm.tar.gz" | tar -xz -C "$RUNNER_TEMP/glancer"
+          curl -fsSL "$base/rust-std.tar.gz" | tar -xz -C "$RUNNER_TEMP/sysroot"
+          echo "WASM=$RUNNER_TEMP/glancer/rust-glancer.wasm" >> "$GITHUB_ENV"
+          echo "SYSROOT=$RUNNER_TEMP/sysroot" >> "$GITHUB_ENV"
+          echo "RG=$RUNNER_TEMP/rg" >> "$GITHUB_ENV"
       - name: Index std
         run: |
-          python3 .github/rust-index/prepare.py .github/rust-index/seed /rg
-          python3 .github/rust-index/pad.py "$PACKAGES"
-          (cd /rg/work && env -i HOME=/tmp PATH=/opt/rust-glancer/bin:/usr/bin:/bin \
-            python3 "$GITHUB_WORKSPACE/.github/rust-index/index.py" /rg/work)
-          tar -C /rg -czf "$RUNNER_TEMP/rust-std-index.tar.gz" --owner=0 --group=0 --numeric-owner \
+          python3 .github/rust-index/prepare.py .github/rust-index/seed "$RG"
+          python3 .github/rust-index/pad.py "$PACKAGES" "$RG"
+          node scripts/rust-glancer-wasm/index.ts "$WASM" "$RG" "$SYSROOT"
+          tar -C "$RG" -czf "$RUNNER_TEMP/rust-std-index-wasm.tar.gz" --owner=0 --group=0 --numeric-owner \
             work/target meta/rustc-cfg.txt
-          ls -l "$RUNNER_TEMP/rust-std-index.tar.gz"
+          ls -l "$RUNNER_TEMP/rust-std-index-wasm.tar.gz"
       - name: Check that a project with dependencies reuses it
         run: |
-          rm -rf /rg/work /rg/deps /rg/meta /rg/pad
-          python3 .github/rust-index/prepare.py .github/rust-index/fixture /rg
-          python3 .github/rust-index/pad.py "$PACKAGES"
-          index() {
-            (cd /rg/work && env -i HOME=/tmp PATH=/opt/rust-glancer/bin:/usr/bin:/bin \
-              python3 "$GITHUB_WORKSPACE/.github/rust-index/index.py" /rg/work)
-          }
-          cold=$(index)
-          rm -rf /rg/work/target
-          tar -xzf "$RUNNER_TEMP/rust-std-index.tar.gz" -C /rg
-          seeded=$(index)
+          rm -rf "$RG"
+          python3 .github/rust-index/prepare.py .github/rust-index/fixture "$RG"
+          python3 .github/rust-index/pad.py "$PACKAGES" "$RG"
+          cold=$(node scripts/rust-glancer-wasm/index.ts "$WASM" "$RG" "$SYSROOT")
+          rm -rf "$RG/work/target"
+          tar -xzf "$RUNNER_TEMP/rust-std-index-wasm.tar.gz" -C "$RG"
+          seeded=$(node scripts/rust-glancer-wasm/index.ts "$WASM" "$RG" "$SYSROOT")
           echo "Fixture indexed in $cold ms cold, $seeded ms from the std index"
           if [ $((seeded * 2)) -gt "$cold" ]; then
             echo "::error::The std index was not reused ($seeded ms against $cold ms cold)"
@@ -93,11 +88,11 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: rust-std-index
-          path: ${{ runner.temp }}/rust-std-index.tar.gz
+          name: rust-std-index-wasm
+          path: ${{ runner.temp }}/rust-std-index-wasm.tar.gz
           retention-days: 7
       - name: Attach to the release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$LSP_BUNDLES_TAG" "$RUNNER_TEMP/rust-std-index.tar.gz" --clobber --repo "${{ github.repository }}"
+        run: gh release upload "$LSP_BUNDLES_TAG" "$RUNNER_TEMP/rust-std-index-wasm.tar.gz" --clobber --repo "${{ github.repository }}"

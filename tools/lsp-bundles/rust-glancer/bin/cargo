@@ -1,6 +1,0 @@
-#!/bin/sh
-case "$1" in
-  locate-project) sed -n 's/.*"workspace_root" *: *"\([^"]*\)".*/\1\/Cargo.toml/p' /rg/meta/cargo-metadata.json ;;
-  metadata) cat /rg/meta/cargo-metadata.json ;;
-  *) echo "cargo: unsupported: $*" >&2; exit 1 ;;
-esac

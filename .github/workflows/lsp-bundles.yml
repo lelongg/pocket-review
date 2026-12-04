@@ -5,12 +5,12 @@ on:
     branches: [main]
     paths:
       - lsp-bundles.json
-      - tools/lsp-bundles/**
+      - tools/rust-glancer-wasm/**
       - .github/workflows/lsp-bundles.yml
   pull_request:
     paths:
       - lsp-bundles.json
-      - tools/lsp-bundles/**
+      - tools/rust-glancer-wasm/**
       - .github/workflows/lsp-bundles.yml
   workflow_dispatch:
 
@@ -44,34 +44,28 @@ jobs:
           fi
           echo "assets=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | join(",")')" >> "$GITHUB_OUTPUT"
 
-  rust-glancer:
+  rust-glancer-wasm:
     needs: release
-    if: ${{ !contains(format(',{0},', needs.release.outputs.assets), ',rust-glancer.tar.gz,') }}
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - run: |
-          git init rust-glancer
-          git -C rust-glancer fetch --depth 1 https://github.com/rust-glancer/rust-glancer "$RUST_GLANCER_REV"
-          git -C rust-glancer checkout FETCH_HEAD
-      - working-directory: rust-glancer
-        env:
-          CC_aarch64_unknown_linux_musl: musl-gcc
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
+      - id: source
         run: |
-          rustup show active-toolchain || rustup toolchain install
-          rustup target add aarch64-unknown-linux-musl
-          cargo build --release --locked --target aarch64-unknown-linux-musl -p rust-glancer
-      - run: |
-          mkdir -p stage/bin
-          cp rust-glancer/target/aarch64-unknown-linux-musl/release/rust-glancer stage/bin/
-          strip stage/bin/rust-glancer
-          file stage/bin/rust-glancer | grep -q 'statically linked'
-          cp tools/lsp-bundles/rust-glancer/bin/* stage/bin/
-          chmod 755 stage/bin/*
-          tar --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -C stage -cf - . | gzip -9n > rust-glancer.tar.gz
-          gh release upload "${{ needs.release.outputs.tag }}" rust-glancer.tar.gz -R "$GITHUB_REPOSITORY" --clobber
+          hash=$( (echo "$RUST_GLANCER_REV"; cd tools/rust-glancer-wasm && find . -type f | sort | xargs sha256sum) | sha256sum | cut -c1-16)
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+          current=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/${{ needs.release.outputs.tag }}/rust-glancer-wasm.source" 2>/dev/null || true)
+          if [ "$current" = "$hash" ] && [ "${{ github.event_name }}" != pull_request ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.source.outputs.build == 'true'
+        run: tools/rust-glancer-wasm/build.sh "$PWD/rust-glancer-wasm.tar.gz"
+      - if: steps.source.outputs.build == 'true' && github.event_name != 'pull_request'
+        run: |
+          echo "${{ steps.source.outputs.hash }}" > rust-glancer-wasm.source
+          gh release upload "${{ needs.release.outputs.tag }}" rust-glancer-wasm.tar.gz -R "$GITHUB_REPOSITORY" --clobber
+          gh release upload "${{ needs.release.outputs.tag }}" rust-glancer-wasm.source -R "$GITHUB_REPOSITORY" --clobber
 
   rust-std:
     needs: release

@@ -1,0 +1,40 @@
+diff --git a/src/database/mod.rs b/src/database/mod.rs
+index 4855f70..9394bce 100644
+--- a/src/database/mod.rs
++++ b/src/database/mod.rs
+@@ -102,10 +102,13 @@ impl Database {
+                 .read(true)
+                 .write(true)
+                 .open(path.join("owner.lock"))?;
+-            owner.try_lock().map_err(|error| match error {
+-                fs::TryLockError::WouldBlock => Error::in_use(),
+-                fs::TryLockError::Error(error) => error.into(),
+-            })?;
++            match owner.try_lock() {
++                Ok(()) => {}
++                Err(fs::TryLockError::WouldBlock) => return Err(Error::in_use()),
++                Err(fs::TryLockError::Error(error))
++                    if cfg!(target_os = "wasi") && error.kind() == std::io::ErrorKind::Unsupported => {}
++                Err(fs::TryLockError::Error(error)) => return Err(error.into()),
++            }
+             let mut database = Self {
+                 index: None,
+                 epoch: format!("{}:{epoch}", format::FORMAT),
+diff --git a/src/transaction/mod.rs b/src/transaction/mod.rs
+index 5cd7fb0..359c6b7 100644
+--- a/src/transaction/mod.rs
++++ b/src/transaction/mod.rs
+@@ -492,6 +492,13 @@ impl<'a> Read<'a> {
+             use std::os::unix::fs::FileExt;
+             file.read_exact_at(bytes, offset)
+         }
++        #[cfg(target_os = "wasi")]
++        {
++            use std::io::{Read, Seek, SeekFrom};
++            let mut file = file;
++            file.seek(SeekFrom::Start(offset))?;
++            file.read_exact(bytes)
++        }
+         #[cfg(windows)]
+         {
+             use std::os::windows::fs::FileExt;

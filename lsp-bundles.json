@@ -2,9 +2,9 @@
   "repo": "lelongg/pocket-review",
   "tag": "lsp-bundles-v1",
   "bundles": [
-    "rust-glancer",
+    "rust-glancer-wasm",
     "rust-std",
-    "rust-std-index",
+    "rust-std-index-wasm",
     "nil",
     "nu"
   ]

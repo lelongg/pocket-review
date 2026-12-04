@@ -1,0 +1,176 @@
+diff --git a/crates/engine/macro-runtime/src/executor.rs b/crates/engine/macro-runtime/src/executor.rs
+index 2820cae..5f21d7a 100644
+--- a/crates/engine/macro-runtime/src/executor.rs
++++ b/crates/engine/macro-runtime/src/executor.rs
+@@ -18,24 +18,32 @@ use super::cache::MacroExpansionCacheKey;
+ 
+ /// Dedicated pool for declarative macro expansion jobs.
+ pub(crate) struct MacroExpansionExecutor {
+-    thread_pool: rayon::ThreadPool,
++    thread_pool: Option<rayon::ThreadPool>,
+ }
+ 
+ impl MacroExpansionExecutor {
+     pub(crate) fn new() -> anyhow::Result<Self> {
++        if cfg!(all(target_family = "wasm", not(target_feature = "atomics"))) {
++            return Ok(Self { thread_pool: None });
++        }
+         let thread_pool = rayon::ThreadPoolBuilder::new()
+             .thread_name(|index| format!("rg-macro-runtime-expand-{index}"))
+             .build()
+             .context("while attempting to create macro expansion thread pool")?;
+-        Ok(Self { thread_pool })
++        Ok(Self {
++            thread_pool: Some(thread_pool),
++        })
+     }
+ 
+     pub(crate) fn expand_jobs(&self, jobs: Vec<MacroExpansionJob>) -> Vec<MacroExpansionOutput> {
+-        self.thread_pool.install(|| {
+-            jobs.into_par_iter()
+-                .map(MacroExpansionJob::expand)
+-                .collect::<Vec<_>>()
+-        })
++        match &self.thread_pool {
++            Some(thread_pool) => thread_pool.install(|| {
++                jobs.into_par_iter()
++                    .map(MacroExpansionJob::expand)
++                    .collect::<Vec<_>>()
++            }),
++            None => jobs.into_iter().map(MacroExpansionJob::expand).collect(),
++        }
+     }
+ }
+ 
+diff --git a/crates/engine/source/src/captured.rs b/crates/engine/source/src/captured.rs
+index d666c28..436a39d 100644
+--- a/crates/engine/source/src/captured.rs
++++ b/crates/engine/source/src/captured.rs
+@@ -22,7 +22,7 @@ pub struct CapturedSource {
+ impl CapturedSource {
+     pub fn new(path: impl AsRef<Path>, text: impl Into<Arc<str>>) -> Result<Self, SourceError> {
+         let path = path.as_ref();
+-        let canonical_path = path.canonicalize().map_err(|source| SourceError::Io {
++        let canonical_path = rg_std::path::canonicalize(path).map_err(|source| SourceError::Io {
+             path: path.to_path_buf(),
+             source,
+         })?;
+diff --git a/crates/engine/source/src/inputs/mod.rs b/crates/engine/source/src/inputs/mod.rs
+index 97aa141..cb3c0ad 100644
+--- a/crates/engine/source/src/inputs/mod.rs
++++ b/crates/engine/source/src/inputs/mod.rs
+@@ -356,7 +356,7 @@ impl SourcePresence {
+         if !path.is_file() {
+             return Ok(None);
+         }
+-        path.canonicalize()
++        rg_std::path::canonicalize(path)
+             .map(Some)
+             .map_err(|source| SourceError::Io {
+                 path: path.to_path_buf(),
+diff --git a/crates/engine/workspace/src/path.rs b/crates/engine/workspace/src/path.rs
+index 4623d40..470e841 100644
+--- a/crates/engine/workspace/src/path.rs
++++ b/crates/engine/workspace/src/path.rs
+@@ -4,7 +4,7 @@ use std::{
+ };
+ 
+ pub(crate) fn canonicalize_path(path: &Path) -> io::Result<PathBuf> {
+-    path.canonicalize().map_err(|error| {
++    rg_std::path::canonicalize(path).map_err(|error| {
+         io::Error::new(
+             error.kind(),
+             format!(
+diff --git a/crates/engine/workspace/src/sysroot.rs b/crates/engine/workspace/src/sysroot.rs
+index 28075bc..43b277e 100644
+--- a/crates/engine/workspace/src/sysroot.rs
++++ b/crates/engine/workspace/src/sysroot.rs
+@@ -90,7 +90,7 @@ impl SysrootSources {
+     /// This is mostly used by tests, where a tiny fake sysroot is easier and more deterministic
+     /// than relying on the developer's installed toolchain.
+     pub fn from_library_root(library_root: impl Into<PathBuf>) -> Option<Self> {
+-        let library_root = library_root.into().canonicalize().ok()?;
++        let library_root = rg_std::path::canonicalize(library_root.into()).ok()?;
+         let sources = Self { library_root };
+ 
+         SysrootCrate::ALL
+diff --git a/crates/lib/std/src/native_os_string.rs b/crates/lib/std/src/native_os_string.rs
+index 4cc88ed..210cccb 100644
+--- a/crates/lib/std/src/native_os_string.rs
++++ b/crates/lib/std/src/native_os_string.rs
+@@ -15,6 +15,12 @@ pub struct NativeOsString(Vec<u8>);
+ 
+ impl NativeOsString {
+     pub fn from_os_str(value: &OsStr) -> Self {
++        #[cfg(target_os = "wasi")]
++        {
++            use std::os::wasi::ffi::OsStrExt as _;
++            Self(value.as_bytes().to_vec())
++        }
++
+         #[cfg(unix)]
+         {
+             use std::os::unix::ffi::OsStrExt as _;
+@@ -29,6 +35,12 @@ impl NativeOsString {
+     }
+ 
+     pub fn into_os_string(self) -> Option<OsString> {
++        #[cfg(target_os = "wasi")]
++        {
++            use std::os::wasi::ffi::OsStringExt as _;
++            Some(OsString::from_vec(self.0))
++        }
++
+         #[cfg(unix)]
+         {
+             use std::os::unix::ffi::OsStringExt as _;
+diff --git a/crates/lib/std/src/path.rs b/crates/lib/std/src/path.rs
+index a68f5de..053fd1a 100644
+--- a/crates/lib/std/src/path.rs
++++ b/crates/lib/std/src/path.rs
+@@ -8,6 +8,36 @@ use std::{
+ 
+ use crate::{MemoryRecorder, MemorySize};
+ 
++/// Resolves a path like [`std::fs::canonicalize`]. WASI has no `realpath`, so there the path is
++/// made absolute and normalized lexically after checking that it exists.
++pub fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
++    #[cfg(target_os = "wasi")]
++    {
++        let path = path.as_ref();
++        std::fs::metadata(path)?;
++        let absolute = if path.is_absolute() {
++            path.to_path_buf()
++        } else {
++            std::env::current_dir()?.join(path)
++        };
++        let mut normalized = PathBuf::new();
++        for component in absolute.components() {
++            match component {
++                Component::CurDir => {}
++                Component::ParentDir => {
++                    normalized.pop();
++                }
++                other => normalized.push(other),
++            }
++        }
++        Ok(normalized)
++    }
++    #[cfg(not(target_os = "wasi"))]
++    {
++        std::fs::canonicalize(path)
++    }
++}
++
+ /// An absolute path with one normalized spelling on the current host.
+ ///
+ /// Existing components are resolved through the filesystem. A path that does not exist yet is
+@@ -96,7 +126,7 @@ impl NormalizedPathBuf {
+         let mut missing_suffix: Vec<OsString> = Vec::new();
+ 
+         loop {
+-            match std::fs::canonicalize(ancestor) {
++            match canonicalize(ancestor) {
+                 Ok(mut canonical) => {
+                     for component in missing_suffix.iter().rev() {
+                         canonical.push(component);

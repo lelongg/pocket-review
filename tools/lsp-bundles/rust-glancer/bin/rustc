@@ -1,7 +1,0 @@
-#!/bin/sh
-case "$*" in
-  *-vV*) printf 'rustc 1.0.0 (pocket-review)\nbinary: rustc\nhost: aarch64-unknown-linux-gnu\nrelease: 1.0.0\n' ;;
-  *sysroot*) echo /sysroot ;;
-  *cfg*) cat /rg/meta/rustc-cfg.txt ;;
-  *) echo "rustc: unsupported: $*" >&2; exit 1 ;;
-esac

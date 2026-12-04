@@ -1,5 +1,6 @@
 import type { NavProvider, ProviderHost } from '../engine/provider.ts'
-import { lspCached, lspPack, lspProblems, lspSupported, startLspServer, type LspConnection } from '../lsp/index.ts'
+import { lspBase, lspCached } from '../lsp/index.ts'
+import { GLANCER_BUNDLES, glancerProblems, startGlancerWasm, type GlancerConnection } from './wasm/client.ts'
 import { statusReporter, type StatusReporter } from '../engine/status.ts'
 import { planWorkspace } from './cargo.ts'
 import type { ChangedFile, InitParams, WarmMode, LangId, Loc, PeekResult, RefGroup, RefTarget, References, Resolution, Side, SymbolKind, TapRequest } from '../protocol.ts'
@@ -13,7 +14,7 @@ export interface GlancerDeps {
 interface Session {
   key: string
   root: string
-  conn: LspConnection
+  conn: GlancerConnection
   ready: Promise<boolean>
   isReady: boolean
   opened: Set<string>
@@ -26,13 +27,12 @@ type LspLocation = { uri: string; range: LspRange } | { targetUri: string; targe
 const WORK = '/rg/work/'
 const SYSROOT = '/sysroot/lib/rustlib/src/rust/library/'
 const DEPS = '/rg/deps/'
-const INDEX_CACHE = 'rust-project-index'
+const INDEX_CACHE = 'rust-project-index-wasm'
 const CRATE_CACHE = 'crates'
 const FIRST_WAIT_MS = 1500
 const READY_TIMEOUT_MS = 300000
 const MAX_SOURCES = 4000
 const ARCHIVE_ABOVE = 150
-const BUNDLES = ['rust-glancer', 'rust-std', 'rust-std-index']
 
 export function guestToPath(guest: string, root = ''): string {
   if (guest.startsWith(WORK)) return (root ? root + '/' : '') + guest.slice(WORK.length)
@@ -175,12 +175,12 @@ export class GlancerProvider implements NavProvider {
     if (!first || !this.headSha || this.warming || this.warmKey === key || this.session) return
     this.warming = true
     void (async () => {
-      if (!(await lspSupported())) return
+      if (glancerProblems().length) return
       if (mode === 'cached') {
         const root = this.rootFor(await this.waitForTree(), first.filename)
         if (root === null) return
         const index = await (await openCache(INDEX_CACHE))?.match(this.indexKey(root))
-        if (!index || !(await lspCached(BUNDLES))) return
+        if (!index || !(await lspCached(GLANCER_BUNDLES))) return
       }
       if (`${this.owner}/${this.repo}@${this.headSha}` !== key || this.session) return
       this.warmKey = key
@@ -222,7 +222,7 @@ export class GlancerProvider implements NavProvider {
   private async saveIndex(session: Session) {
     if (this.current !== session) return
     try {
-      const tar = await lspPack('/rg/work/target')
+      const tar = await session.conn.pack()
       if (!tar || tar.length < 1024) return
       const cache = await openCache(INDEX_CACHE)
       if (!cache) return
@@ -249,7 +249,7 @@ export class GlancerProvider implements NavProvider {
   }
 
   private async start(root: string, key: string, paths: string[], file: string): Promise<Session | null> {
-    const problems = await lspProblems()
+    const problems = glancerProblems()
     if (problems.length) {
       this.disabled.add(key)
       this.status.set('failed', problems.join(', '))
@@ -294,19 +294,7 @@ export class GlancerProvider implements NavProvider {
     this.log(`workspace ready in ${Date.now() - t0} ms: ${sources.length} files, ${Object.keys(plan.writes).length} dependency files`)
     if (this.sessionKey !== key) return null
     const cached = await (await openCache(INDEX_CACHE))?.match(this.indexKey(root))
-    const conn = await startLspServer({
-      id: 'rust-glancer',
-      bundles: [
-        { name: 'rust-glancer', mount: '/opt/rust-glancer' },
-        { name: 'rust-std', mount: '/sysroot' },
-      ],
-      cmd: '/opt/rust-glancer/bin/rust-glancer',
-      args: ['lsp'],
-      cwd: '/rg/work',
-      env: { HOME: '/tmp', PATH: '/opt/rust-glancer/bin:/usr/bin:/bin' },
-      archives: [{ mount: '/rg', bundle: 'rust-std-index' }, ...(cached ? [{ mount: '/rg', data: await cached.arrayBuffer() }] : [])],
-      writes,
-    }, {
+    const conn = await startGlancerWasm({ base: lspBase(), writes, cached: cached ? await cached.arrayBuffer() : undefined }, {
       onProgress: (pr) => {
         if (this.sessionKey === key) this.status.progress(pr)
         if (pr.stage !== 'download') this.log(`${pr.stage} ${Date.now() - t0} ms`)

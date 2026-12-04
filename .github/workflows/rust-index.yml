@@ -1,0 +1,101 @@
+name: Rust index
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        type: string
+        default: .
+      keep:
+        type: number
+        default: 20
+      publish:
+        type: boolean
+        default: true
+      runs-on:
+        type: string
+        default: ubuntu-24.04-arm
+      pocket-review-ref:
+        type: string
+        default: main
+
+env:
+  LSP_BUNDLES: https://github.com/lelongg/pocket-review/releases/download/lsp-bundles-v1
+  RUST_GLANCER_REV: d7753f06d1e79e1f70ef6e598b00619cac12a111
+  RUST_SRC: 1.100.0
+
+jobs:
+  index:
+    runs-on: ${{ inputs.runs-on }}
+    permissions:
+      contents: write
+    concurrency:
+      group: pocket-review-index-${{ inputs.publish }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lelongg/pocket-review
+          ref: ${{ inputs.pocket-review-ref }}
+          path: .pocket-review
+          sparse-checkout: .github/rust-index
+          persist-credentials: false
+      - name: Install Rust Glancer and std sources
+        run: |
+          sudo mkdir -p /rg /sysroot /opt/rust-glancer
+          sudo chown "$(id -u):$(id -g)" /rg /sysroot /opt/rust-glancer
+          curl -fsSL "$LSP_BUNDLES/rust-glancer.tar.gz" | tar -xz -C /opt/rust-glancer
+          curl -fsSL "$LSP_BUNDLES/rust-std.tar.gz" | tar -xz -C /sysroot
+          file /opt/rust-glancer/bin/rust-glancer
+      - name: Install cargo
+        run: |
+          if ! command -v cargo >/dev/null; then
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Copy sources and Cargo metadata
+        run: python3 .pocket-review/.github/rust-index/prepare.py "src/${{ inputs.path }}" /rg
+      - name: Write index metadata
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          json.dump({
+              "format": 1,
+              "rustGlancerRev": os.environ["RUST_GLANCER_REV"],
+              "rustSrc": os.environ["RUST_SRC"],
+              "commit": os.environ["GITHUB_SHA"],
+              "ref": os.environ["GITHUB_REF"],
+              "date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+          }, open("/rg/meta/index.json", "w"), indent=2)
+          PY
+      - name: Index with Rust Glancer
+        run: |
+          cd /rg/work
+          env -i HOME=/tmp PATH=/opt/rust-glancer/bin:/usr/bin:/bin \
+            python3 "$GITHUB_WORKSPACE/.pocket-review/.github/rust-index/index.py" /rg/work
+      - name: Archive
+        run: |
+          tar -C /rg -czf "$RUNNER_TEMP/rust.tar.gz" --owner=0 --group=0 --numeric-owner work deps meta
+          size=$(stat -c %s "$RUNNER_TEMP/rust.tar.gz")
+          echo "Archive: $((size / 1048576)) MiB"
+          if [ "$size" -gt 99000000 ]; then
+            echo "::error::The index archive is over GitHub's 100 MB file limit"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-index
+          path: ${{ runner.temp }}/rust.tar.gz
+          retention-days: 3
+      - name: Publish to the pocket-review-index branch
+        if: inputs.publish
+        env:
+          INDEX_REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          python3 .pocket-review/.github/rust-index/publish.py "$RUNNER_TEMP/rust.tar.gz" /rg/meta/index.json \
+            "${{ inputs.keep }}" "${{ github.event.repository.default_branch }}" "$RUNNER_TEMP/index-branch"

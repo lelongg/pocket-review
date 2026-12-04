@@ -1,0 +1,46 @@
+name: Rust index test
+
+on:
+  pull_request:
+    paths:
+      - .github/rust-index/**
+      - .github/workflows/rust-index*.yml
+
+jobs:
+  build:
+    uses: ./.github/workflows/rust-index.yml
+    with:
+      path: .github/rust-index/fixture
+      publish: false
+      pocket-review-ref: ${{ github.event.pull_request.head.sha }}
+
+  warm-start:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    env:
+      LSP_BUNDLES: https://github.com/lelongg/pocket-review/releases/download/lsp-bundles-v1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/rust-index
+      - uses: actions/download-artifact@v4
+        with:
+          name: rust-index
+          path: ${{ runner.temp }}
+      - name: Unpack the index as the browser does
+        run: |
+          sudo mkdir -p /rg /sysroot /opt/rust-glancer
+          sudo chown "$(id -u):$(id -g)" /rg /sysroot /opt/rust-glancer
+          curl -fsSL "$LSP_BUNDLES/rust-glancer.tar.gz" | tar -xz -C /opt/rust-glancer
+          curl -fsSL "$LSP_BUNDLES/rust-std.tar.gz" | tar -xz -C /sysroot
+          tar -xzf "$RUNNER_TEMP/rust.tar.gz" -C /rg
+          if grep -rl "$GITHUB_WORKSPACE\|$HOME" /rg/meta; then
+            echo "::error::Runner paths leaked into the index metadata"
+            exit 1
+          fi
+          cat /rg/meta/index.json
+      - name: Restart Rust Glancer on the unpacked index
+        run: |
+          cd /rg/work
+          env -i HOME=/tmp PATH=/opt/rust-glancer/bin:/usr/bin:/bin RG_INDEX_MAX_MS=1000 \
+            python3 "$GITHUB_WORKSPACE/.github/rust-index/index.py" /rg/work

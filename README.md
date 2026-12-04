@@ -35,3 +35,50 @@ npm run dev
 ## Scopes
 
 The OAuth flow requests `repo` (read and write pull requests, including private repositories) and `read:org` (team review requests).
+
+## Precompiled Rust index
+
+Rust Glancer needs minutes and close to 1 GB of RAM to index a project and the standard library on a phone, but restarts in seconds from a saved index. A reusable workflow builds that index on GitHub's ARM runners at every push and stores it on a `pocket-review-index` branch of the repository, where the app picks up the index of a pull request's head commit.
+
+### Enabling it in a Rust repository
+
+Add `.github/workflows/pocket-review.yml`:
+
+```yaml
+name: Pocket Review
+on: push
+permissions:
+  contents: write
+jobs:
+  rust-index:
+    uses: lelongg/pocket-review/.github/workflows/rust-index.yml@main
+```
+
+Optional inputs: `path` (Cargo workspace root, default `.`), `keep` (indexes kept besides the default branch's latest, default 20), `runs-on` (default `ubuntu-24.04-arm`; it must be an aarch64 Linux runner). Pull requests from forks are not indexed: their commits are pushed to the fork. On a private repository, ARM runner minutes count toward the account's Actions usage.
+
+### Index contract
+
+The index is only valid for the exact Rust Glancer binary and std sources it was built with, at the exact paths below, so CI and the browser guest use the same `lsp-bundles-v1` release assets and the same layout.
+
+| Path in the guest | Content |
+|---|---|
+| `/opt/rust-glancer` | `rust-glancer.tar.gz`: `bin/rust-glancer` (aarch64 musl), `bin/cargo` and `bin/rustc` stand-ins answering from `/rg/meta` |
+| `/sysroot` | `rust-std.tar.gz`: `lib/rustlib/src/rust/library` from rust-src |
+| `/rg/work` | the workspace at the indexed commit (`.rs`, `.toml`, `.lock` and `.md` files) |
+| `/rg/deps/<name>-<version>` | sources of every non-workspace package, same file filter |
+| `/rg/meta/cargo-metadata.json` | `cargo metadata --format-version 1` rewritten to the paths above, `target_directory` = `/rg/work/target` |
+| `/rg/meta/rustc-cfg.txt` | `rustc --print cfg --target aarch64-unknown-linux-gnu -C debug-assertions` |
+| `/rg/meta/index.json` | `{format: 1, rustGlancerRev, rustSrc, commit, ref, date}` |
+| `/rg/work/target/rust_glancer/` | the Rust Glancer index |
+
+Rust Glancer runs as `rust-glancer lsp` with cwd `/rg/work`, `HOME=/tmp` and `/opt/rust-glancer/bin` first in `PATH`.
+
+On the `pocket-review-index` branch, rewritten as a single commit at each run:
+
+- `rust/<sha>.tar.gz`: gzip tar of `work`, `deps` and `meta`, to extract into `/rg`;
+- `rust/<sha>.json`: `/rg/meta/index.json` plus `size` in bytes;
+- `rust/latest.json`: `{sha, ref, date}` of the latest index of the default branch, always kept. When a pull request's head commit has no index yet, this one still saves the std and dependency work: only changed workspace files are reindexed.
+
+The app reads them with `GET /repos/{owner}/{repo}/contents/rust/<file>?ref=pocket-review-index` and `Accept: application/vnd.github.raw`, which works with CORS and for private repositories, up to 100 MB. The workflow fails rather than publish a bigger archive.
+
+`.github/workflows/rust-index-test.yml` builds the index of `.github/rust-index/fixture` and checks that Rust Glancer restarts from the unpacked archive in under a second.

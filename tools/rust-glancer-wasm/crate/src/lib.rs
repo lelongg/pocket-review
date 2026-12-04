@@ -160,29 +160,93 @@ fn handle(request: Request) -> anyhow::Result<Value> {
 }
 
 fn load(
-    metadata: cargo_metadata::Metadata,
+    mut metadata: cargo_metadata::Metadata,
     cfg: &str,
     sysroot: Option<PathBuf>,
-    reuse_cache: bool,
+    mut reuse_cache: bool,
 ) -> anyhow::Result<Value> {
     PROJECT.with_borrow_mut(|project| *project = None);
+    let mut skipped = Vec::new();
+    for package in &mut metadata.packages {
+        package.targets.retain(|target| {
+            let present = target.src_path.as_std_path().is_file();
+            if !present {
+                skipped.push(target.src_path.to_string());
+            }
+            present
+        });
+    }
+    let sysroot = sysroot.and_then(SysrootSources::from_library_root);
+    let has_sysroot = sysroot.is_some();
+    for _ in 0..MAX_BUILD_ATTEMPTS {
+        match build(metadata.clone(), cfg, sysroot.clone(), reuse_cache) {
+            Ok(project) => {
+                let stats = format!("{:?}", project.stats());
+                PROJECT.with_borrow_mut(|slot| *slot = Some(project));
+                return Ok(json!({ "sysroot": has_sysroot, "stats": stats, "skipped": skipped, "reusedCache": reuse_cache }));
+            }
+            Err(error) => {
+                let Some(missing) = missing_source(&error) else {
+                    return Err(error);
+                };
+                if missing.is_file() {
+                    if !reuse_cache {
+                        return Err(error);
+                    }
+                    reuse_cache = false;
+                    continue;
+                }
+                let mut removed = false;
+                for package in &mut metadata.packages {
+                    package.targets.retain(|target| {
+                        let keep = rg_std::path::canonicalize(target.src_path.as_std_path())
+                            .map_or(true, |path| path != missing)
+                            && target.src_path.as_std_path() != missing;
+                        if !keep {
+                            skipped.push(target.src_path.to_string());
+                            removed = true;
+                        }
+                        keep
+                    });
+                }
+                if !removed {
+                    return Err(error);
+                }
+            }
+        }
+    }
+    anyhow::bail!("too many missing sources: {}", skipped.join(", "))
+}
+
+const MAX_BUILD_ATTEMPTS: usize = 64;
+
+fn build(
+    metadata: cargo_metadata::Metadata,
+    cfg: &str,
+    sysroot: Option<SysrootSources>,
+    reuse_cache: bool,
+) -> anyhow::Result<Project> {
     let workspace = WorkspaceMetadata::lower(
         metadata,
         CfgOptions::from_rustc_cfg_output(cfg),
         WorkspaceLoweringConfig::default().cfg_test(true),
     )
     .context("normalize Cargo metadata")?;
-    let sysroot = sysroot.and_then(SysrootSources::from_library_root);
-    let has_sysroot = sysroot.is_some();
     let workspace = workspace.with_sysroot_sources(sysroot);
-    let project = Project::builder(workspace)
+    Project::builder(workspace)
         .workspace_lowering_config(WorkspaceLoweringConfig::default().cfg_test(true))
         .reuse_cache(reuse_cache)
         .build()
-        .context("build project")?;
-    let stats = format!("{:?}", project.stats());
-    PROJECT.with_borrow_mut(|slot| *slot = Some(project));
-    Ok(json!({ "sysroot": has_sysroot, "stats": stats }))
+        .context("build project")
+}
+
+fn missing_source(error: &anyhow::Error) -> Option<PathBuf> {
+    error.chain().find_map(|cause| {
+        cause
+            .to_string()
+            .strip_prefix("failed to read source ")
+            .map(PathBuf::from)
+    })
 }
 
 fn with_position(

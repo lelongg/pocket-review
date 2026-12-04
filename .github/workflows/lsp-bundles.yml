@@ -4,11 +4,13 @@ on:
   push:
     branches: [main]
     paths:
+      - scripts/rust-glancer-wasm/missing-source.ts
       - lsp-bundles.json
       - tools/rust-glancer-wasm/**
       - .github/workflows/lsp-bundles.yml
   pull_request:
     paths:
+      - scripts/rust-glancer-wasm/missing-source.ts
       - lsp-bundles.json
       - tools/rust-glancer-wasm/**
       - .github/workflows/lsp-bundles.yml
@@ -61,6 +63,15 @@ jobs:
           fi
       - if: steps.source.outputs.build == 'true'
         run: tools/rust-glancer-wasm/build.sh "$PWD/rust-glancer-wasm.tar.gz"
+      - if: steps.source.outputs.build == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: steps.source.outputs.build == 'true'
+        run: |
+          npm ci
+          mkdir -p "$RUNNER_TEMP/glancer" && tar -xzf rust-glancer-wasm.tar.gz -C "$RUNNER_TEMP/glancer"
+          node scripts/rust-glancer-wasm/missing-source.ts "$(find "$RUNNER_TEMP/glancer" -name '*.wasm' | head -1)"
       - if: steps.source.outputs.build == 'true' && github.event_name != 'pull_request'
         run: |
           echo "${{ steps.source.outputs.hash }}" > rust-glancer-wasm.source

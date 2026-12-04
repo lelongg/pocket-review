@@ -7,6 +7,7 @@ import { ErrorBox } from '../components/ErrorBox'
 import { Icon, type IconName } from '../components/Icon'
 import { TopBar } from '../components/TopBar'
 import { getTheme, setTheme, type Theme } from '../lib/theme'
+import { setFlipPref, useFlipPref } from './files/prefs'
 import './Settings.css'
 
 interface RateResource {
@@ -51,6 +52,7 @@ function RateRow({ label, r }: { label: string; r: RateResource }) {
 export function Settings() {
   const viewer = useViewer()
   const [theme, setThemeState] = useState<Theme>(getTheme)
+  const flip = useFlipPref()
   const rate = useQuery({
     queryKey: ['rate-limit'],
     queryFn: () => rest<{ resources: Record<string, RateResource> }>('/rate_limit'),
@@ -97,6 +99,17 @@ export function Settings() {
               </button>
             ))}
           </div>
+        </section>
+
+        <section>
+          <h2 className="settings-heading">Diff</h2>
+          <label className="card settings-switch">
+            <span className="settings-switch-text">
+              <span className="settings-switch-title">Hold to see old code</span>
+              <span className="muted">Show only the new version of changed lines. Hold the Old button at the bottom of a file to see what they replaced.</span>
+            </span>
+            <input type="checkbox" role="switch" checked={flip} onChange={(e) => setFlipPref(e.target.checked)} />
+          </label>
         </section>
 
         <section>

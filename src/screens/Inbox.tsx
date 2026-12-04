@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { SECTIONS, sectionQuery, useInbox, useSearchPulls, type SectionId } from '../api/inbox'
 import { useViewer } from '../api/viewer'
@@ -12,7 +12,7 @@ import { InboxOpenSheet } from './InboxOpenSheet'
 import { InboxRow, InboxRowSkeleton } from './InboxRow'
 import { filterQuery, sortQualifier, useInboxFilters } from './inbox/filters'
 import { InboxFilterBar } from './inbox/InboxFilterBar'
-import { groupPulls } from './inbox/grouping'
+import { groupPulls, type PullGroup } from './inbox/grouping'
 import { useInboxViews } from './inbox/views'
 import { ViewSheet } from './inbox/ViewSheet'
 import type { InboxFilters } from './inbox/filters'
@@ -33,6 +33,24 @@ function loadActive(): string {
   } catch {
     return 'review'
   }
+}
+
+function GroupSection({ group: g, folded, onToggle }: { group: PullGroup; folded: Set<string>; onToggle: (key: string) => void }) {
+  const shut = folded.has(g.key)
+  return (
+    <section className="inbox-group" style={{ '--level': g.level } as CSSProperties}>
+      {g.title && (
+        <button type="button" className={`inbox-group-head${g.level ? ' is-sub' : ''}`} aria-expanded={!shut} onClick={() => onToggle(g.key)}>
+          <Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} />
+          {g.color && <span className="label-chip-dot" style={{ background: `#${g.color}` }} />}
+          <span className="inbox-group-title">{g.title}</span>
+          <span className="inbox-group-count">{g.count}</span>
+        </button>
+      )}
+      {!shut && g.groups.map((c) => <GroupSection key={c.key} group={c} folded={folded} onToggle={onToggle} />)}
+      {!shut && g.nodes.map((n) => <InboxRow key={`${g.key}:${n.pull.id}`} pull={n.pull} depth={n.depth} />)}
+    </section>
+  )
 }
 
 export function Inbox() {
@@ -65,6 +83,15 @@ export function Inbox() {
     } catch {
       void 0
     }
+  }
+
+  function toggle(key: string) {
+    setFolded((cur) => {
+      const next = new Set(cur)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   }
 
   const current = view ? viewQ : inbox
@@ -152,34 +179,9 @@ export function Inbox() {
               </button>
             </div>
           )}
-          {groups?.map((g) => {
-            const shut = folded.has(g.key)
-            return (
-              <section key={g.key} className="inbox-group">
-                {g.title && (
-                  <button
-                    type="button"
-                    className="inbox-group-head"
-                    aria-expanded={!shut}
-                    onClick={() =>
-                      setFolded((cur) => {
-                        const next = new Set(cur)
-                        if (next.has(g.key)) next.delete(g.key)
-                        else next.add(g.key)
-                        return next
-                      })
-                    }
-                  >
-                    <Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} />
-                    {g.color && <span className="label-chip-dot" style={{ background: `#${g.color}` }} />}
-                    <span className="inbox-group-title">{g.title}</span>
-                    <span className="inbox-group-count">{g.nodes.length}</span>
-                  </button>
-                )}
-                {!shut && g.nodes.map((n) => <InboxRow key={`${g.key}:${n.pull.id}`} pull={n.pull} depth={n.depth} />)}
-              </section>
-            )
-          })}
+          {groups?.map((g) => (
+            <GroupSection key={g.key} group={g} folded={folded} onToggle={toggle} />
+          ))}
           {data && data.count > data.pulls.length && (
             <p className="inbox-more muted">Showing the {data.pulls.length} most recently updated of {data.count}.</p>
           )}

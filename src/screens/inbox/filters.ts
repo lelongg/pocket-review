@@ -59,7 +59,7 @@ const ME: Record<MeFilter, string> = {
 const STATE: Record<StateFilter, string> = { open: 'is:open', merged: 'is:merged', closed: 'is:closed is:unmerged', all: '' }
 
 export function tooBroad(f: InboxFilters): boolean {
-  return f.me === 'any' && !f.repos.length && !f.author.trim() && !f.label.trim() && !f.text.trim()
+  return f.me === 'any' && !f.repos.length
 }
 
 export function viewQuery(f: InboxFilters): string {

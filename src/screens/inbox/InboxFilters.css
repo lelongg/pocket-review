@@ -427,3 +427,8 @@
   padding: 0 10px;
   font-size: 12.5px;
 }
+
+.ifl-pick:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

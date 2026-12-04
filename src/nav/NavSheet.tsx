@@ -379,6 +379,7 @@ function Title({ view, depth, actions }: { view: NavView; depth: number; actions
       <div className="nav-title-text">
         <span className="nav-title-name mono">{name}</span>
         {kind && <span className="nav-chip">{KIND_LABEL[kind] ?? kind}</span>}
+        {view.res?.via === 'lsp' && <span className="nav-chip nav-chip-pr">LSP</span>}
         {view.res && !view.res.precise && view.res.candidates.length > 0 && <span className="nav-chip nav-chip-warn">candidates</span>}
       </div>
     )

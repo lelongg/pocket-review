@@ -117,6 +117,7 @@ export class NavEngine {
     const same = this.owner === p.owner && this.repo === p.repo && this.sides.RIGHT.sha === p.headSha && this.sides.LEFT.sha === p.baseSha
     this.changed = p.changed
     if (same) return
+    for (const provider of this.providers) provider.init?.(p)
     this.owner = p.owner
     this.repo = p.repo
     this.sides = { LEFT: new SideState('LEFT'), RIGHT: new SideState('RIGHT') }

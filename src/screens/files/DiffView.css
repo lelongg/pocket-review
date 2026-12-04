@@ -460,3 +460,54 @@
   font-size: var(--code-size);
   color: var(--warning);
 }
+
+.dl-words .dx {
+  border-radius: 3px;
+  color: inherit;
+}
+
+.dl-del .dx {
+  background: color-mix(in srgb, var(--danger) 32%, transparent);
+}
+
+.dl-add .dx {
+  background: color-mix(in srgb, var(--success) 32%, transparent);
+}
+
+.dl-reformat {
+  background: transparent;
+}
+
+.dl-reformat .dl-num {
+  background: var(--bg-subtle);
+}
+
+.dl-reformat .dl-sign {
+  color: var(--fg-muted);
+}
+
+.dl-del.dl-reformat .dl-code {
+  opacity: 0.55;
+}
+
+.dl-moved {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.dl-moved .dl-num {
+  background: linear-gradient(color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent) 22%, transparent)), var(--bg);
+}
+
+.dl-moved .dl-sign {
+  color: var(--accent);
+}
+
+.dl[data-moved]::after {
+  content: attr(data-moved);
+  flex-shrink: 0;
+  align-self: center;
+  padding: 0 8px;
+  font-size: 0.75em;
+  color: var(--accent);
+  white-space: nowrap;
+}

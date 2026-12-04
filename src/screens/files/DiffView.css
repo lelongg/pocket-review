@@ -278,3 +278,42 @@
     background-color: color-mix(in srgb, var(--accent) 26%, transparent);
   }
 }
+
+.diff-flip .dl-change {
+  display: grid;
+  background:
+    repeating-linear-gradient(135deg, transparent 0 7px, var(--border-muted) 7px 8px),
+    var(--bg-subtle);
+}
+
+.diff-flip .dl-side {
+  grid-area: 1 / 1;
+  align-self: start;
+  min-width: 0;
+}
+
+.diff-flip .dl-side-old,
+:root[data-diff-old] .diff-flip .dl-side-new {
+  visibility: hidden;
+}
+
+:root[data-diff-old] .diff-flip .dl-side-old {
+  visibility: visible;
+}
+
+.diff-flip .dl-num > span {
+  padding-right: 6px;
+}
+
+.diff-flip .dl-num > span:first-child,
+:root[data-diff-old] .diff-flip .dl-num > span:last-child {
+  display: none;
+}
+
+:root[data-diff-old] .diff-flip .dl-num > span:first-child {
+  display: block;
+}
+
+:root[data-diff-old] .diff-flip {
+  box-shadow: inset 3px 0 0 var(--danger);
+}

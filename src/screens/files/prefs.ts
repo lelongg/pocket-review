@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 const WRAP_KEY = 'pocket-review.diff-wrap'
 
@@ -23,4 +23,38 @@ export function useWrapPref(): [boolean, () => void] {
     })
   }, [])
   return [wrap, toggle]
+}
+
+const FLIP_KEY = 'pocket-review.diff-flip'
+const FLIP_EVENT = 'pocket-review:diff-flip'
+
+function readFlip(): boolean {
+  try {
+    return localStorage.getItem(FLIP_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function setFlipPref(on: boolean) {
+  try {
+    localStorage.setItem(FLIP_KEY, on ? '1' : '0')
+  } catch {
+    void 0
+  }
+  window.dispatchEvent(new Event(FLIP_EVENT))
+}
+
+export function useFlipPref(): boolean {
+  const [flip, setFlip] = useState(readFlip)
+  useEffect(() => {
+    const update = () => setFlip(readFlip())
+    window.addEventListener(FLIP_EVENT, update)
+    window.addEventListener('storage', update)
+    return () => {
+      window.removeEventListener(FLIP_EVENT, update)
+      window.removeEventListener('storage', update)
+    }
+  }, [])
+  return flip
 }

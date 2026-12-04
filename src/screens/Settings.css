@@ -153,3 +153,60 @@
     transform: rotate(360deg);
   }
 }
+
+.settings-switch {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  cursor: pointer;
+}
+
+.settings-switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.settings-switch-title {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.settings-switch input {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  position: relative;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  border-radius: 14px;
+  background: var(--border);
+  transition: background 0.15s;
+  cursor: pointer;
+}
+
+.settings-switch input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  transition: transform 0.15s;
+}
+
+.settings-switch input:checked {
+  background: var(--accent);
+}
+
+.settings-switch input:checked::after {
+  transform: translateX(18px);
+}

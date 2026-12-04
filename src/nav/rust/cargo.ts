@@ -206,7 +206,7 @@ function memberTargets(manifest: Toml, name: string, dir: string, has: (p: strin
     crate_types: types,
     name: tname,
     src_path: `${WORK}/${joinPath(dir, rel)}`,
-    edition: asString(lib.edition) ?? edition,
+    edition: asString((kind === 'bin' ? undefined : lib.edition)) ?? edition,
     doc: true,
     doctest: kind === 'lib',
     test: true,

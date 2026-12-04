@@ -1,3 +1,5 @@
+import { isNetworkError, reportNetworkError, reportNetworkOk } from '../offline/network'
+
 const TOKEN_KEY = 'pocket-review.token'
 const API = 'https://api.github.com'
 
@@ -36,6 +38,17 @@ function headers(extra?: Record<string, string>): Record<string, string> {
   }
 }
 
+async function send(input: string, init: RequestInit): Promise<Response> {
+  try {
+    const res = await fetch(input, init)
+    reportNetworkOk()
+    return res
+  } catch (e) {
+    if (isNetworkError(e)) reportNetworkError()
+    throw e
+  }
+}
+
 async function fail(res: Response): Promise<never> {
   let message = res.statusText
   try {
@@ -54,7 +67,7 @@ export async function rest<T>(
   path: string,
   init: { method?: string; body?: unknown; accept?: string; text?: boolean } = {},
 ): Promise<T> {
-  const res = await fetch(path.startsWith('http') ? path : API + path, {
+  const res = await send(path.startsWith('http') ? path : API + path, {
     method: init.method ?? 'GET',
     headers: headers({
       ...(init.accept ? { Accept: init.accept } : {}),
@@ -80,7 +93,7 @@ export async function restAll<T>(path: string, max = 10): Promise<T[]> {
 }
 
 export async function graphql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
-  const res = await fetch(API + '/graphql', {
+  const res = await send(API + '/graphql', {
     method: 'POST',
     headers: headers({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ query, variables }),

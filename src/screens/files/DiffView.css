@@ -278,7 +278,7 @@
   }
 }
 
-.diff-flip .dl-change {
+.diff-flip .dl-pair {
   display: grid;
   background:
     repeating-linear-gradient(135deg, transparent 0 7px, var(--border-muted) 7px 8px),

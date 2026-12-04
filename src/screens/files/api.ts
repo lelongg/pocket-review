@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { graphql, rest, restAll } from '../../api/client'
+import { graphql, restAll } from '../../api/client'
 import type { PrRef, PullFile, PullRequest, ReviewComment } from '../../api/types'
+import { submit } from '../../offline/outbox'
 import type { Side } from '../../review/store'
 
 export type ViewedState = 'VIEWED' | 'UNVIEWED' | 'DISMISSED'
@@ -105,8 +106,10 @@ export function usePostComment(ref: PrRef, pr: PullRequest) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (c: NewComment) =>
-      rest<ReviewComment>(`/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/comments`, {
-        method: 'POST',
+      submit<ReviewComment>({
+        kind: 'review-comment',
+        ref,
+        path: `/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/comments`,
         body: {
           body: c.body,
           commit_id: pr.head.sha,
@@ -115,8 +118,12 @@ export function usePostComment(ref: PrRef, pr: PullRequest) {
           side: c.side,
           ...(c.startLine !== undefined ? { start_line: c.startLine, start_side: c.startSide ?? c.side } : {}),
         },
+        text: c.body,
+        restore: { comments: [{ path: c.path, line: c.line, side: c.side, startLine: c.startLine, startSide: c.startSide, body: c.body }] },
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: key(ref, 'review-comments') }),
+    onSuccess: (res) => {
+      if (!res.queued) return qc.invalidateQueries({ queryKey: key(ref, 'review-comments') })
+    },
   })
 }
 
@@ -124,10 +131,15 @@ export function useReply(ref: PrRef) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, body }: { id: number; body: string }) =>
-      rest<ReviewComment>(`/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/comments/${id}/replies`, {
-        method: 'POST',
+      submit<ReviewComment>({
+        kind: 'reply',
+        ref,
+        path: `/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/comments/${id}/replies`,
         body: { body },
+        text: body,
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: key(ref, 'review-comments') }),
+    onSuccess: (res) => {
+      if (!res.queued) return qc.invalidateQueries({ queryKey: key(ref, 'review-comments') })
+    },
   })
 }

@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { addIssueComment, invalidatePull } from '../../api/pull'
+import { invalidatePull } from '../../api/pull'
 import type { PrRef } from '../../api/types'
 import { Icon } from '../../components/Icon'
+import { submit } from '../../offline/outbox'
 
 export function Composer({ prRef, onFocusChange }: { prRef: PrRef; onFocusChange: (active: boolean) => void }) {
   const qc = useQueryClient()
@@ -15,6 +16,7 @@ export function Composer({ prRef, onFocusChange }: { prRef: PrRef; onFocusChange
     }
   })
   const [focused, setFocused] = useState(false)
+  const [queued, setQueued] = useState(false)
   const ta = useRef<HTMLTextAreaElement>(null)
 
   useLayoutEffect(() => {
@@ -37,10 +39,21 @@ export function Composer({ prRef, onFocusChange }: { prRef: PrRef; onFocusChange
   useEffect(() => onFocusChange(active), [active, onFocusChange])
 
   const send = useMutation({
-    mutationFn: () => addIssueComment(prRef, body.trim()),
-    onSuccess: () => {
+    mutationFn: () => {
+      const text = body.trim()
+      return submit({
+        kind: 'issue-comment',
+        ref: prRef,
+        path: `/repos/${prRef.owner}/${prRef.repo}/issues/${prRef.number}/comments`,
+        body: { body: text },
+        text,
+      })
+    },
+    onSuccess: (res) => {
       setBody('')
+      setQueued(res.queued)
       ta.current?.blur()
+      if (res.queued) return
       invalidatePull(qc, prRef)
       requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' }))
     },
@@ -61,13 +74,17 @@ export function Composer({ prRef, onFocusChange }: { prRef: PrRef; onFocusChange
           value={body}
           placeholder="Leave a comment"
           aria-label="Comment"
-          onChange={(e) => setBody(e.target.value)}
+          onChange={(e) => {
+            setBody(e.target.value)
+            setQueued(false)
+          }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && body.trim()) send.mutate()
           }}
         />
+        {queued && !body && <div className="pr-composer-queued">Saved. It will be posted when you are back online.</div>}
         {send.isError && <div className="pr-composer-error">{send.error instanceof Error ? send.error.message : 'Failed to send'}</div>}
       </div>
       {active && (

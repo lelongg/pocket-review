@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { invalidatePull, replyToThread, setThreadResolved, type ReviewThread } from '../../api/pull'
+import { invalidatePull, setThreadResolved, type ReviewThread } from '../../api/pull'
 import type { PrRef } from '../../api/types'
 import { Icon } from '../../components/Icon'
+import { submit } from '../../offline/outbox'
 import { DiffSnippet } from './DiffSnippet'
 import { TimelineComment } from './TimelineComment'
 
@@ -27,11 +28,20 @@ export function ThreadCard({ prRef, thread, prAuthor }: { prRef: PrRef; thread: 
     },
   })
   const send = useMutation({
-    mutationFn: () => replyToThread(prRef, first.databaseId, reply.trim()),
-    onSuccess: () => {
+    mutationFn: () => {
+      const text = reply.trim()
+      return submit({
+        kind: 'reply',
+        ref: prRef,
+        path: `/repos/${prRef.owner}/${prRef.repo}/pulls/${prRef.number}/comments/${first.databaseId}/replies`,
+        body: { body: text },
+        text,
+      })
+    },
+    onSuccess: (res) => {
       setReply('')
       setReplying(false)
-      return invalidatePull(qc, prRef)
+      if (!res.queued) return invalidatePull(qc, prRef)
     },
   })
 

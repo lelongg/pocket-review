@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { rest } from '../api/client'
 import type { PrRef, PullRequest, Review } from '../api/types'
 import { useViewer } from '../api/viewer'
 import { BottomSheet } from '../components/BottomSheet'
+import { submit as submitToOutbox } from '../offline/outbox'
 import { usePendingReview, type DraftComment } from './store'
 import './SubmitReviewSheet.css'
 
@@ -65,8 +65,16 @@ export function SubmitReviewSheet({
 
   const submit = useMutation({
     mutationFn: () =>
-      rest<Review>(`/repos/${prRef.owner}/${prRef.repo}/pulls/${prRef.number}/reviews`, {
-        method: 'POST',
+      submitToOutbox<Review>({
+        kind: 'review',
+        ref: prRef,
+        path: `/repos/${prRef.owner}/${prRef.repo}/pulls/${prRef.number}/reviews`,
+        event,
+        text: review.summary,
+        restore: {
+          summary: review.summary,
+          comments: review.comments.map((c) => ({ path: c.path, line: c.line, side: c.side, startLine: c.startLine, startSide: c.startSide, body: c.body })),
+        },
         body: {
           commit_id: pr.head.sha,
           body: review.summary,
@@ -82,9 +90,14 @@ export function SubmitReviewSheet({
           })),
         },
       }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       const n = review.comments.length
       review.clear()
+      if (res.queued) {
+        setToast('Review saved. It will be submitted when you are back online.')
+        onClose()
+        return
+      }
       qc.invalidateQueries({ queryKey: ['pull', prRef.owner, prRef.repo, prRef.number] })
       setToast(
         event === 'APPROVE'

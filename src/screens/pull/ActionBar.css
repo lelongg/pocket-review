@@ -117,3 +117,9 @@
     transform: rotate(360deg);
   }
 }
+
+.pr-composer-queued {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--fg-muted);
+}

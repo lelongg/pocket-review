@@ -106,7 +106,7 @@ export function FileList({
         onClick={() => onOpen(index)}
         onKeyDown={(e) => e.key === 'Enter' && onOpen(index)}
       >
-        <StatusIcon status={file.status} size={16} />
+        <StatusIcon status={file.status} size={15} />
         <div className="flist-name">
           <span className="flist-base">{splitPath(file.filename).base}</span>
           <span className="flist-stats">
@@ -151,7 +151,7 @@ export function FileList({
           aria-expanded={open}
           onClick={() => toggleDir(d.path)}
         >
-          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={16} />
+          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={14} />
           <span className="flist-dir-name">{d.name}</span>
           <span className="flist-dir-count">
             {seen}/{total}

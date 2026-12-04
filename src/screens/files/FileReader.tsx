@@ -9,6 +9,7 @@ import { HoldOldButton } from './HoldOldButton'
 import { githubFileAnchor, splitPath, type Thread } from './model'
 import { ReviewButton } from './ReviewButton'
 import { useFlipPref } from './prefs'
+import { Icon } from '../../components/Icon'
 import { useSwipe } from './useSwipe'
 import { ViewedCheckbox } from './ViewedCheckbox'
 import './FileReader.css'
@@ -61,6 +62,14 @@ export function FileReader({
   const hasNext = index < files.length - 1
   const bodyRef = useRef<HTMLDivElement>(null)
   const [hint, setHint] = useState<'prev' | 'next' | null>(null)
+  const [pathOpen, setPathOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const copyPath = () => {
+    void navigator.clipboard?.writeText(file.filename).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1200)
+    }, () => undefined)
+  }
   const flip = useFlipPref()
   const [foldState, setFoldState] = useState<FoldState | null>(null)
   const [foldRequest, setFoldRequest] = useState<FoldRequest | null>(null)
@@ -85,20 +94,30 @@ export function FileReader({
         <button className="icon-btn" aria-label="All files" onClick={onList}>
           <ListIcon size={22} />
         </button>
-        <div className="reader-name">
-          <div className="reader-base">
+        <button
+          type="button"
+          className="reader-name"
+          aria-expanded={pathOpen}
+          aria-label={pathOpen ? 'Hide full path' : 'Show full path'}
+          onClick={() => setPathOpen((o) => !o)}
+        >
+          <span className="reader-base">
             <StatusIcon status={file.status} size={16} />
             <span>{base}</span>
-          </div>
-          <div className="reader-meta">
+          </span>
+          <span className="reader-meta">
             <span className="reader-pos">
               {index + 1}/{files.length}
             </span>
-            {dir && <span className="reader-dir">{dir}</span>}
+            {dir && (
+              <span className="reader-dir path-tail">
+                <bdi>{dir}/</bdi>
+              </span>
+            )}
             {file.additions > 0 && <span className="num-add">+{file.additions}</span>}
             {file.deletions > 0 && <span className="num-del">−{file.deletions}</span>}
-          </div>
-        </div>
+          </span>
+        </button>
         {file.patch && foldHere && (
           <button
             className="icon-btn"
@@ -121,6 +140,17 @@ export function FileReader({
         </button>
         )}
         <ViewedCheckbox state={viewed} onChange={(v) => onSetViewed(file.filename, v)} />
+        {pathOpen && (
+          <div className="reader-fullpath">
+            <span className="reader-fullpath-text">
+              {dir && <span className="reader-fullpath-dir">{dir}/</span>}
+              {base}
+            </span>
+            <button type="button" className="icon-btn" aria-label="Copy path" onClick={copyPath}>
+              <Icon name={copied ? 'check' : 'copy'} size={18} />
+            </button>
+          </div>
+        )}
       </div>
 
       <div ref={bodyRef} className="reader-swipe">

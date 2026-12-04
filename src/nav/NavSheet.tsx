@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { BottomSheet } from '../components/BottomSheet'
 import { Icon } from '../components/Icon'
 import { Markdown } from '../components/Markdown'
@@ -80,11 +80,30 @@ function splitPath(path: string) {
   return { dir: i < 0 ? '' : path.slice(0, i + 1), base: i < 0 ? path : path.slice(i + 1) }
 }
 
-function PathLabel({ path, line }: { path: string; line?: number }) {
+function PathLabel({ path, line, expandable }: { path: string; line?: number; expandable?: boolean }) {
   const { dir, base } = splitPath(path)
+  const [open, setOpen] = useState(false)
+  const toggle = expandable
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        'aria-expanded': open,
+        onClick: () => setOpen((o) => !o),
+        onKeyDown: (e: KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            setOpen((o) => !o)
+          }
+        },
+      }
+    : {}
   return (
-    <span className="nav-path">
-      {dir && <span className="nav-path-dir">{dir}</span>}
+    <span className={`nav-path${expandable ? ' nav-path-toggle' : ''}${open ? ' is-open' : ''}`} title={path} {...toggle}>
+      {dir && (
+        <span className="nav-path-dir path-tail">
+          <bdi>{dir}</bdi>
+        </span>
+      )}
       <span className="nav-path-base">{base}</span>
       {line !== undefined && line > 0 && <span className="nav-path-line">:{line}</span>}
     </span>
@@ -264,7 +283,7 @@ function RefGroupView({ group, side, actions }: { group: RefGroup; side: Side; a
   return (
     <section className="nav-ref-group code-hl">
       <header className="nav-ref-head">
-        <PathLabel path={group.path} />
+        <PathLabel path={group.path} expandable />
         {inPr && <span className="nav-chip nav-chip-pr">In PR</span>}
         <span className="badge">{group.hits.length}</span>
       </header>
@@ -404,7 +423,7 @@ function Title({ view, depth, actions }: { view: NavView; depth: number; actions
   } else {
     main = (
       <div className="nav-title-text">
-        <PathLabel path={view.path} line={view.line} />
+        <PathLabel path={view.path} line={view.line} expandable />
         {view.side === 'LEFT' && <span className="nav-chip">base</span>}
       </div>
     )

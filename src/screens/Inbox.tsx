@@ -10,7 +10,7 @@ import { PullToRefresh } from '../components/PullToRefresh'
 import { TopBar } from '../components/TopBar'
 import { InboxOpenSheet } from './InboxOpenSheet'
 import { InboxRow, InboxRowSkeleton } from './InboxRow'
-import { activeCount, viewQuery, type MeFilter } from './inbox/filters'
+import { activeCount, tooBroad, viewQuery, type MeFilter } from './inbox/filters'
 import { InboxFilterBar } from './inbox/InboxFilterBar'
 import { foldKeys, groupPulls, type PullGroup } from './inbox/grouping'
 import { useDrafts, useInboxViews, type InboxView } from './inbox/views'
@@ -87,7 +87,9 @@ export function Inbox() {
       return next
     })
   }
-  const current = useInbox(shown.map((v) => ({ id: v.id, query: viewQuery(live(v)) })))
+  const tabs = useInbox(shown.map((v) => ({ id: v.id, query: tooBroad(live(v)) ? null : viewQuery(live(v)) })))
+  const current = tabs[view.id]
+  const broad = tooBroad(filters)
   const [viewSheet, setViewSheet] = useState<'new' | 'edit' | null>(null)
 
   useEffect(() => {
@@ -117,7 +119,7 @@ export function Inbox() {
     })
   }
 
-  const data = current.data?.[view.id]
+  const data = current?.data
   const groups = data ? groupPulls(data.pulls, filters.group, filters.groupLabels) : undefined
   const foldable = groups ? foldKeys(groups) : []
   const allShut = foldable.length > 0 && foldable.every((k) => folded.has(k))
@@ -125,7 +127,7 @@ export function Inbox() {
   const empty = EMPTY[filters.me]
   const narrowed = !!filters.text.trim() || activeCount(filters) - (filters.me !== 'any' ? 1 : 0) - (filters.state !== 'all' ? 1 : 0) > 0 || !empty
   const review = shown.find((v) => v.filters.me === 'review' && v.filters.state === 'open')
-  usePrefetchPulls(review ? current.data?.[review.id]?.pulls : undefined)
+  usePrefetchPulls(review ? tabs[review.id]?.data?.pulls : undefined)
 
   return (
     <div className="inbox">
@@ -148,7 +150,7 @@ export function Inbox() {
       >
         <nav className="inbox-tabs" role="tablist">
           {shown.map((v) => {
-            const count = current.data?.[v.id]?.count
+            const count = tabs[v.id]?.data?.count
             return (
               <button
                 key={v.id}
@@ -174,10 +176,19 @@ export function Inbox() {
         <InboxFilterBar key={view.id} filters={filters} saved={view.filters} onChange={setFilters} onSave={saveFilters} inbox={data?.pulls} foldAll={foldable.length ? { shut: allShut, onToggle: toggleAll } : undefined} />
       </TopBar>
 
-      <PullToRefresh onRefresh={() => current.refetch()}>
-        <main className={`inbox-list${current.isPlaceholderData ? ' is-stale' : ''}`}>
-          {current.isPending && Array.from({ length: 7 }, (_, i) => <InboxRowSkeleton key={i} />)}
-          {current.isError && !current.data && <ErrorBox error={current.error} onRetry={() => current.refetch()} title="Couldn’t load pull requests" />}
+      <PullToRefresh onRefresh={() => current?.refetch()}>
+        <main className="inbox-list">
+          {broad && (
+            <div className="inbox-empty">
+              <div className="inbox-empty-icon">
+                <Icon name="filter" size={30} />
+              </div>
+              <h2>Narrow it down</h2>
+              <p className="muted">With “Me: anyone” this tab would search every pull request on GitHub. Pick a repository, an author or a label, type a search, or choose a role in Filters.</p>
+            </div>
+          )}
+          {!broad && current?.isPending && Array.from({ length: 7 }, (_, i) => <InboxRowSkeleton key={i} />)}
+          {current?.isError && !current.data && <ErrorBox error={current.error} onRetry={() => current.refetch()} title="Couldn’t load pull requests" />}
           {data && data.pulls.length === 0 && narrowed && (
             <div className="inbox-empty">
               <h2>No matching pull requests</h2>

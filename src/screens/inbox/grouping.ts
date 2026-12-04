@@ -89,7 +89,7 @@ function bucketsOf(p: InboxPull, by: GroupBy): { key: string; title: string; col
   return labels.map((l) => ({ key: `l:${l.name}`, title: l.name, color: l.color }))
 }
 
-function split(pulls: InboxPull[], levels: GroupBy[], level: number, prefix: string): PullGroup[] {
+function split(pulls: InboxPull[], levels: GroupBy[], level: number, prefix: string, depth: number): PullGroup[] {
   const by = levels[level]
   const groups = new Map<string, { title: string; color?: string; pulls: InboxPull[] }>()
   for (const p of pulls) {
@@ -103,16 +103,22 @@ function split(pulls: InboxPull[], levels: GroupBy[], level: number, prefix: str
   const list = [...groups.entries()].sort(([ka, a], [kb, b]) =>
     order ? order.indexOf(ka) - order.indexOf(kb) : b.pulls.length - a.pulls.length || ka.localeCompare(kb),
   )
+  const last = level === levels.length - 1
+  if (list.length === 1) {
+    const [[k, g]] = list
+    const key = `${prefix}/${by}:${k}`
+    if (!last) return split(g.pulls, levels, level + 1, key, depth)
+    return [{ key, title: '', level: depth, count: g.pulls.length, groups: [], nodes: stack(g.pulls) }]
+  }
   return list.map(([k, g]) => {
     const key = `${prefix}/${by}:${k}`
-    const last = level === levels.length - 1
     return {
       key,
       title: g.title,
       color: g.color,
-      level,
+      level: depth,
       count: g.pulls.length,
-      groups: last ? [] : split(g.pulls, levels, level + 1, key),
+      groups: last ? [] : split(g.pulls, levels, level + 1, key, depth + 1),
       nodes: last ? stack(g.pulls) : [],
     }
   })
@@ -120,5 +126,5 @@ function split(pulls: InboxPull[], levels: GroupBy[], level: number, prefix: str
 
 export function groupPulls(pulls: InboxPull[], levels: GroupBy[]): PullGroup[] {
   if (!levels.length) return [{ key: 'all', title: '', level: 0, count: pulls.length, groups: [], nodes: stack(pulls) }]
-  return split(pulls, levels, 0, '')
+  return split(pulls, levels, 0, '', 0)
 }

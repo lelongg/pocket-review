@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
-
 export type CheckFilter = 'any' | 'failure' | 'pending' | 'success'
 export type ReviewFilter = 'any' | 'none' | 'required' | 'approved' | 'changes_requested'
 export type DraftFilter = 'any' | 'ready' | 'draft'
 export type SortFilter = 'updated' | 'created' | 'comments' | 'reactions'
+export type StateFilter = 'open' | 'merged' | 'closed' | 'all'
+export type MeFilter = 'any' | 'review' | 'author' | 'assigned' | 'mentioned' | 'involved' | 'others'
 export type GroupBy = 'repo' | 'status' | 'checks' | 'review' | 'label' | 'author'
 
 export interface InboxFilters {
   text: string
+  state: StateFilter
+  me: MeFilter
   repos: string[]
   author: string
   label: string
@@ -20,6 +22,8 @@ export interface InboxFilters {
 
 export const DEFAULT_FILTERS: InboxFilters = {
   text: '',
+  state: 'open',
+  me: 'involved',
   repos: [],
   author: '',
   label: '',
@@ -30,41 +34,33 @@ export const DEFAULT_FILTERS: InboxFilters = {
   group: [],
 }
 
-const KEY = 'pocket-review.inbox-filters'
-
 export function normalizeFilters(raw: Partial<InboxFilters> & { group?: unknown }): InboxFilters {
   const g = raw.group
   const group = Array.isArray(g) ? (g as GroupBy[]) : typeof g === 'string' && g !== 'none' ? [g as GroupBy] : []
   return { ...DEFAULT_FILTERS, ...raw, group }
 }
 
-function load(): InboxFilters {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return DEFAULT_FILTERS
-    return { ...normalizeFilters(JSON.parse(raw)), text: '' }
-  } catch {
-    return DEFAULT_FILTERS
-  }
-}
-
-export function useInboxFilters() {
-  const [filters, setFilters] = useState<InboxFilters>(load)
-  useEffect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ ...filters, text: '' }))
-    } catch {
-      return
-    }
-  }, [filters])
-  return [filters, setFilters] as const
-}
-
 function quote(v: string) {
   return /[\s"]/.test(v) ? `"${v.replace(/"/g, '')}"` : v
 }
 
-export function filterQuery(f: InboxFilters): string {
+const ME: Record<MeFilter, string> = {
+  any: '',
+  review: 'review-requested:@me',
+  author: 'author:@me',
+  assigned: 'assignee:@me',
+  mentioned: 'mentions:@me',
+  involved: 'involves:@me',
+  others: 'involves:@me -author:@me',
+}
+
+const STATE: Record<StateFilter, string> = { open: 'is:open', merged: 'is:merged', closed: 'is:closed is:unmerged', all: '' }
+
+export function viewQuery(f: InboxFilters): string {
+  return ['is:pr', STATE[f.state], ME[f.me], 'archived:false', filterQuery(f), `sort:${f.sort}-desc`].filter(Boolean).join(' ')
+}
+
+function filterQuery(f: InboxFilters): string {
   const parts: string[] = []
   if (f.text.trim()) parts.push(f.text.trim())
   for (const r of f.repos) parts.push(`repo:${r}`)
@@ -77,12 +73,10 @@ export function filterQuery(f: InboxFilters): string {
   return parts.join(' ')
 }
 
-export function sortQualifier(f: InboxFilters): string {
-  return `sort:${f.sort}-desc`
-}
-
 export function activeCount(f: InboxFilters): number {
   return (
+    (f.me !== 'any' ? 1 : 0) +
+    (f.state !== 'all' ? 1 : 0) +
     f.repos.length +
     (f.author.trim() ? 1 : 0) +
     (f.label.trim() ? 1 : 0) +

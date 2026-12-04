@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { SECTIONS, sectionQuery, useInbox, useSearchPulls, type SectionId } from '../api/inbox'
+import { useInbox } from '../api/inbox'
 import { useViewer } from '../api/viewer'
 import { usePrefetchPulls } from '../offline/prefetch'
 import { Avatar } from '../components/Avatar'
@@ -10,23 +10,22 @@ import { PullToRefresh } from '../components/PullToRefresh'
 import { TopBar } from '../components/TopBar'
 import { InboxOpenSheet } from './InboxOpenSheet'
 import { InboxRow, InboxRowSkeleton } from './InboxRow'
-import { filterQuery, sortQualifier, useInboxFilters } from './inbox/filters'
+import { activeCount, viewQuery, type MeFilter } from './inbox/filters'
 import { InboxFilterBar } from './inbox/InboxFilterBar'
 import { groupPulls, type PullGroup } from './inbox/grouping'
 import { useInboxViews } from './inbox/views'
 import { ViewSheet } from './inbox/ViewSheet'
 import { TabsSheet } from './inbox/TabsSheet'
-import { orderTabs, useTabLayout } from './inbox/tabs'
 import type { InboxFilters } from './inbox/filters'
 import './Inbox.css'
 
 const SECTION_KEY = 'pocket-review.inbox-section'
 
-const EMPTY: Record<SectionId, { title: string; text: string }> = {
+const EMPTY: Partial<Record<MeFilter, { title: string; text: string }>> = {
   review: { title: 'Inbox zero', text: 'Nobody is waiting on your review right now. New requests will land here.' },
-  mine: { title: 'No open pull requests', text: 'Pull requests you open will show up here with their checks and reviews.' },
-  involved: { title: 'All quiet', text: 'Pull requests where you are mentioned, assigned or commenting will appear here.' },
-  recent: { title: 'No recent activity', text: 'Pull requests you have touched lately will show up here.' },
+  author: { title: 'No pull requests', text: 'Pull requests you open will show up here with their checks and reviews.' },
+  others: { title: 'All quiet', text: 'Pull requests where you are mentioned, assigned or commenting will appear here.' },
+  involved: { title: 'No activity', text: 'Pull requests you have touched will show up here.' },
 }
 
 function loadActive(): string {
@@ -57,24 +56,15 @@ function GroupSection({ group: g, folded, onToggle }: { group: PullGroup; folded
 
 export function Inbox() {
   const viewer = useViewer()
-  const { views, add: addView, update: updateView, remove: removeView } = useInboxViews()
-  const [layout, setLayout] = useTabLayout()
+  const { views, setViews, add: addView, update: updateView, remove: removeView, restoreDefaults } = useInboxViews()
   const [tabsSheet, setTabsSheet] = useState(false)
-  const allTabs = orderTabs(
-    [...SECTIONS.map((s) => ({ id: s.id, label: s.label, view: false })), ...views.map((v) => ({ id: v.id, label: v.name, view: true }))],
-    layout.order,
-  )
-  const shownTabs = allTabs.filter((t) => !layout.hidden.includes(t.id))
+  const shown = views.filter((v) => !v.hidden)
   const [stored, setActive] = useState<string>(loadActive)
-  const active = shownTabs.some((t) => t.id === stored) ? stored : (shownTabs[0]?.id ?? 'review')
-  const view = views.find((v) => v.id === active) ?? null
-  const section: SectionId = view ? view.base : SECTIONS.some((s) => s.id === active) ? (active as SectionId) : 'review'
-  const [loose, setLoose] = useInboxFilters()
-  const filters = view ? view.filters : loose
-  const setFilters = (f: InboxFilters) => (view ? updateView(view.id, { filters: f }) : setLoose(f))
-  const inbox = useInbox(view ? '' : filterQuery(loose), view ? undefined : sortQualifier(loose))
-  const unfiltered = useInbox()
-  const viewQ = useSearchPulls(view ? sectionQuery(view.base, filterQuery(view.filters), sortQualifier(view.filters)) : null)
+  const view = shown.find((v) => v.id === stored) ?? shown[0] ?? views[0]
+  const active = view.id
+  const filters = view.filters
+  const setFilters = (f: InboxFilters) => updateView(view.id, { filters: f })
+  const current = useInbox(shown.map((v) => ({ id: v.id, query: viewQuery(v.filters) })))
   const [viewSheet, setViewSheet] = useState<'new' | 'edit' | null>(null)
 
   useEffect(() => {
@@ -104,11 +94,12 @@ export function Inbox() {
     })
   }
 
-  const current = view ? viewQ : inbox
-  const data = view ? viewQ.data : inbox.data?.[section]
+  const data = current.data?.[view.id]
   const groups = data ? groupPulls(data.pulls, filters.group) : undefined
-  const filtersOn = !!view || !!filterQuery(filters) || filters.sort !== 'updated'
-  usePrefetchPulls(unfiltered.data?.review.pulls)
+  const empty = EMPTY[filters.me]
+  const narrowed = !!filters.text.trim() || activeCount(filters) - (filters.me !== 'any' ? 1 : 0) - (filters.state !== 'all' ? 1 : 0) > 0 || !empty
+  const review = shown.find((v) => v.filters.me === 'review' && v.filters.state === 'open')
+  usePrefetchPulls(review ? current.data?.[review.id]?.pulls : undefined)
 
   return (
     <div className="inbox">
@@ -130,66 +121,50 @@ export function Inbox() {
         }
       >
         <nav className="inbox-tabs" role="tablist">
-          {shownTabs.map((t) => {
-            if (t.view) {
-              const v = views.find((x) => x.id === t.id)!
-              return (
-                <button
-                  key={v.id}
-                  role="tab"
-                  aria-selected={active === v.id}
-                  className={`inbox-tab is-view ${active === v.id ? 'is-active' : ''}`}
-                  onClick={() => (active === v.id ? setViewSheet('edit') : select(v.id))}
-                >
-                  {v.name}
-                  {active === v.id && viewQ.data && <span className="badge">{viewQ.data.count > 99 ? '99+' : viewQ.data.count}</span>}
-                </button>
-              )
-            }
-            const s = SECTIONS.find((x) => x.id === t.id)!
-            const count = inbox.data?.[s.id].count
+          {shown.map((v) => {
+            const count = current.data?.[v.id]?.count
             return (
               <button
-                key={s.id}
+                key={v.id}
                 role="tab"
-                aria-selected={active === s.id}
-                className={`inbox-tab ${active === s.id ? 'is-active' : ''}`}
-                onClick={() => select(s.id)}
+                aria-selected={active === v.id}
+                className={`inbox-tab ${active === v.id ? 'is-active' : ''}`}
+                onClick={() => (active === v.id ? setViewSheet('edit') : select(v.id))}
               >
-                {s.label}
-                {s.badge && count !== undefined && count > 0 && (
-                  <span className={`badge ${s.id === 'review' ? 'badge-accent' : ''}`}>{count > 99 ? '99+' : count}</span>
+                {v.name}
+                {v.filters.state === 'open' && count !== undefined && count > 0 && (
+                  <span className={`badge ${v.filters.me === 'review' ? 'badge-accent' : ''}`}>{count > 99 ? '99+' : count}</span>
                 )}
               </button>
             )
           })}
-          <button type="button" className="inbox-tab inbox-tab-add" aria-label="Save as a view" title="Save as a view" onClick={() => setViewSheet('new')}>
+          <button type="button" className="inbox-tab inbox-tab-add" aria-label="New tab" title="New tab" onClick={() => setViewSheet('new')}>
             <Icon name="plus" size={18} />
           </button>
           <button type="button" className="inbox-tab inbox-tab-add" aria-label="Arrange tabs" title="Arrange tabs" onClick={() => setTabsSheet(true)}>
             <Icon name="edit" size={16} />
           </button>
         </nav>
-        <InboxFilterBar key={view?.id ?? 'loose'} filters={filters} onChange={setFilters} inbox={unfiltered.data} />
+        <InboxFilterBar key={view.id} filters={filters} onChange={setFilters} inbox={data?.pulls} />
       </TopBar>
 
       <PullToRefresh onRefresh={() => current.refetch()}>
         <main className={`inbox-list${current.isPlaceholderData ? ' is-stale' : ''}`}>
           {current.isPending && Array.from({ length: 7 }, (_, i) => <InboxRowSkeleton key={i} />)}
           {current.isError && !current.data && <ErrorBox error={current.error} onRetry={() => current.refetch()} title="Couldn’t load pull requests" />}
-          {data && data.pulls.length === 0 && filtersOn && (
+          {data && data.pulls.length === 0 && narrowed && (
             <div className="inbox-empty">
               <h2>No matching pull requests</h2>
               <p className="muted">Nothing in this tab matches the search and filters.</p>
             </div>
           )}
-          {data && data.pulls.length === 0 && !filtersOn && (
+          {data && data.pulls.length === 0 && !narrowed && empty && (
             <div className="inbox-empty">
               <div className="inbox-empty-icon">
-                <Icon name={section === 'review' ? 'check' : 'inbox'} size={30} />
+                <Icon name={filters.me === 'review' ? 'check' : 'inbox'} size={30} />
               </div>
-              <h2>{EMPTY[section].title}</h2>
-              <p className="muted">{EMPTY[section].text}</p>
+              <h2>{empty.title}</h2>
+              <p className="muted">{empty.text}</p>
               <button className="btn" onClick={() => setOpenSheet(true)}>
                 <Icon name="link" size={18} />
                 Open a PR by link
@@ -205,22 +180,22 @@ export function Inbox() {
         </main>
       </PullToRefresh>
 
-      <TabsSheet open={tabsSheet} tabs={allTabs} layout={layout} onChange={setLayout} onClose={() => setTabsSheet(false)} />
+      <TabsSheet open={tabsSheet} views={views} onChange={setViews} onRestore={restoreDefaults} onClose={() => setTabsSheet(false)} />
 
       {viewSheet && (
         <ViewSheet
           open
-          title={viewSheet === 'new' ? 'New view' : 'Edit view'}
-          initialName={viewSheet === 'edit' && view ? view.name : ''}
-          initialBase={section}
+          title={viewSheet === 'new' ? 'New tab' : 'Edit tab'}
+          initialName={viewSheet === 'edit' ? view.name : ''}
           onClose={() => setViewSheet(null)}
-          onSave={(name, base) => {
-            if (viewSheet === 'edit' && view) updateView(view.id, { name, base })
-            else select(addView({ name, base, filters: { ...filters } }))
+          onSave={(name) => {
+            if (viewSheet === 'edit') updateView(view.id, { name })
+            else select(addView({ name, filters: { ...filters } }))
           }}
-          onDelete={viewSheet === 'edit' && view ? () => {
+          onDelete={viewSheet === 'edit' && views.length > 1 ? () => {
             removeView(view.id)
-            select(shownTabs.find((t) => t.id !== view.id)?.id ?? view.base)
+            const next = shown.find((v) => v.id !== view.id) ?? views.find((v) => v.id !== view.id)
+            if (next) select(next.id)
           } : undefined}
         />
       )}

@@ -18,9 +18,17 @@ async function load(name) {
     return readFile(file)
   }
   const url = `https://github.com/${config.repo}/releases/download/${config.tag}/${name}.tar.gz`
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`)
-  return Buffer.from(await res.arrayBuffer())
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`)
+      return Buffer.from(await res.arrayBuffer())
+    } catch (e) {
+      if (attempt >= 4) throw e
+      console.warn(`lsp bundle ${name}: ${e.message}, retrying`)
+      await new Promise((resolve) => setTimeout(resolve, attempt * 10_000))
+    }
+  }
 }
 
 const index = { tag: config.tag, bundles: {} }

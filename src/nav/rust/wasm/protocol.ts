@@ -12,4 +12,5 @@ export type WorkerEvent =
   | { t: 'failed'; error: string }
   | { t: 'progress'; progress: LspProgress }
   | { t: 'msg'; msg: unknown }
+  | { t: 'note'; text: string }
   | { t: 'reply'; rid: number; result: unknown }

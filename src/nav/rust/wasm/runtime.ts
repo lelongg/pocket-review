@@ -38,7 +38,9 @@ export function writeFile(root: Directory, path: string, data: Uint8Array | stri
   if (!name) return
   const parent = child(root, parts.join('/'), true)
   if (!(parent instanceof Directory)) return
-  parent.contents.set(name, new File(typeof data === 'string' ? new TextEncoder().encode(data) : data))
+  const file = new File(new ArrayBuffer(0))
+  file.data = typeof data === 'string' ? new TextEncoder().encode(data) : data
+  parent.contents.set(name, file)
 }
 
 export function readFile(root: Directory, path: string): Uint8Array | null {

@@ -13,6 +13,7 @@ on:
   workflow_run:
     workflows: [LSP bundles]
     types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 env:
@@ -20,8 +21,28 @@ env:
   PACKAGES: 512
 
 jobs:
+  check:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-latest
+    outputs:
+      stale: ${{ steps.stale.outputs.stale }}
+    steps:
+      - id: stale
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          stale=true
+          if [ "${{ github.event_name }}" = workflow_run ]; then
+            stale=$(gh api "repos/${{ github.repository }}/releases/tags/$LSP_BUNDLES_TAG" --jq '
+              [.assets[] | {(.name): .updated_at}] | add // {}
+              | (.["rust-std-index.tar.gz"] // "") as $index
+              | $index == "" or .["rust-glancer.tar.gz"] > $index or .["rust-std.tar.gz"] > $index')
+          fi
+          echo "stale=$stale" >> "$GITHUB_OUTPUT"
+
   build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    needs: check
+    if: needs.check.outputs.stale == 'true'
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: write

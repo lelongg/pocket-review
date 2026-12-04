@@ -93,3 +93,27 @@ jobs:
           for k in core alloc std proc_macro; do test -f "$dest/$k/src/lib.rs"; done
           tar --owner=0 --group=0 --numeric-owner --sort=name --mtime=@0 -C stage -cf - . | gzip -9n > rust-std.tar.gz
           gh release upload "${{ needs.release.outputs.tag }}" rust-std.tar.gz -R "$GITHUB_REPOSITORY" --clobber
+
+  nix-closures:
+    needs: release
+    strategy:
+      matrix:
+        include:
+          - name: nil
+            path: /nix/store/2la230qyx28jvwbr35slg40n7535klmh-nil-2026-07-23
+            bin: bin/nil
+          - name: nu
+            path: /nix/store/iw4b4npfv7p7pqj5h6dn1gjfgg2ayi5b-nushell-0.117.0
+            bin: bin/nu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        if: ${{ !contains(format(',{0},', needs.release.outputs.assets), format(',{0}.tar.gz,', matrix.name)) }}
+      - uses: actions/setup-node@v4
+        if: ${{ !contains(format(',{0},', needs.release.outputs.assets), format(',{0}.tar.gz,', matrix.name)) }}
+        with:
+          node-version: 22
+      - if: ${{ !contains(format(',{0},', needs.release.outputs.assets), format(',{0}.tar.gz,', matrix.name)) }}
+        run: |
+          node scripts/nix-closure-bundle.mjs "${{ matrix.name }}" "${{ matrix.path }}" "${{ matrix.bin }}" --out out
+          gh release upload "${{ needs.release.outputs.tag }}" "out/${{ matrix.name }}.tar.gz" -R "$GITHUB_REPOSITORY" --clobber

@@ -11,6 +11,8 @@ import typescriptUrl from './grammars/tree-sitter-typescript.wasm?url'
 import type { LangId, WorkerRequest, WorkerResponse } from './protocol.ts'
 import { typescriptProvider } from './ts/provider.ts'
 import { GlancerProvider } from './rust/glancer.ts'
+import { LspProvider } from './engine/lsp-provider.ts'
+import { lspSupported, startLspServer } from './lsp/index.ts'
 
 const GRAMMARS: Record<LangId, string> = {
   typescript: typescriptUrl,
@@ -66,6 +68,8 @@ engine.use(
     log: (msg) => console.debug(msg),
   }),
 )
+
+engine.use(new LspProvider(engine.providerHost(), { supported: lspSupported, start: startLspServer }))
 
 async function handle(req: WorkerRequest): Promise<unknown> {
   switch (req.type) {

@@ -18,6 +18,7 @@ export interface InboxFilters {
   review: ReviewFilter
   sort: SortFilter
   group: GroupBy[]
+  groupLabels: string[]
 }
 
 export const DEFAULT_FILTERS: InboxFilters = {
@@ -32,6 +33,7 @@ export const DEFAULT_FILTERS: InboxFilters = {
   review: 'any',
   sort: 'updated',
   group: [],
+  groupLabels: [],
 }
 
 export function normalizeFilters(raw: Partial<InboxFilters> & { group?: unknown }): InboxFilters {

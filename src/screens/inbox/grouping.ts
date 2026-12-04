@@ -79,7 +79,9 @@ function reviewOf(p: InboxPull) {
 
 const ORDER: Partial<Record<GroupBy, string[]>> = { status: STATUS_ORDER, checks: CHECKS_ORDER, review: REVIEW_ORDER }
 
-function bucketsOf(p: InboxPull, by: GroupBy): { key: string; title: string; color?: string }[] {
+const OTHER = '\uffff'
+
+function bucketsOf(p: InboxPull, by: GroupBy, chosen: string[]): { key: string; title: string; color?: string }[] {
   if (by === 'repo') return [{ key: p.repository.nameWithOwner, title: p.repository.nameWithOwner }]
   if (by === 'author') {
     const login = p.author?.login ?? 'ghost'
@@ -88,30 +90,35 @@ function bucketsOf(p: InboxPull, by: GroupBy): { key: string; title: string; col
   if (by === 'status') return [{ key: statusOf(p), title: statusOf(p) }]
   if (by === 'checks') return [{ key: checksOf(p), title: checksOf(p) }]
   if (by === 'review') return [{ key: reviewOf(p), title: reviewOf(p) }]
-  const labels = p.labels?.nodes ?? []
-  if (!labels.length) return [{ key: '\uffff', title: 'No label' }]
+  const all = p.labels?.nodes ?? []
+  const labels = chosen.length ? all.filter((l) => chosen.includes(l.name)) : all
+  if (!labels.length) return [{ key: OTHER, title: 'Other' }]
   return labels.map((l) => ({ key: `l:${l.name}`, title: l.name, color: l.color }))
 }
 
-function split(pulls: InboxPull[], levels: GroupBy[], level: number, prefix: string, depth: number): PullGroup[] {
+function split(pulls: InboxPull[], levels: GroupBy[], level: number, prefix: string, depth: number, chosen: string[]): PullGroup[] {
   const by = levels[level]
   const groups = new Map<string, { title: string; color?: string; pulls: InboxPull[] }>()
   for (const p of pulls) {
-    for (const b of bucketsOf(p, by)) {
+    for (const b of bucketsOf(p, by, chosen)) {
       const g = groups.get(b.key) ?? { title: b.title, color: b.color, pulls: [] }
       g.pulls.push(p)
       groups.set(b.key, g)
     }
   }
   const order = ORDER[by]
+  const rank = (k: string) => (k === OTHER ? 1 : 0)
+  const chosenAt = (k: string) => chosen.indexOf(k.slice(2))
   const list = [...groups.entries()].sort(([ka, a], [kb, b]) =>
-    order ? order.indexOf(ka) - order.indexOf(kb) : b.pulls.length - a.pulls.length || ka.localeCompare(kb),
+    order
+      ? order.indexOf(ka) - order.indexOf(kb)
+      : rank(ka) - rank(kb) || (by === 'label' && chosen.length ? chosenAt(ka) - chosenAt(kb) : 0) || b.pulls.length - a.pulls.length || ka.localeCompare(kb),
   )
   const last = level === levels.length - 1
   if (list.length === 1) {
     const [[k, g]] = list
     const key = `${prefix}/${by}:${k}`
-    if (!last) return split(g.pulls, levels, level + 1, key, depth)
+    if (!last) return split(g.pulls, levels, level + 1, key, depth, chosen)
     return [{ key, title: '', level: depth, count: g.pulls.length, groups: [], nodes: stack(g.pulls) }]
   }
   return list.map(([k, g]) => {
@@ -122,15 +129,15 @@ function split(pulls: InboxPull[], levels: GroupBy[], level: number, prefix: str
       color: g.color,
       level: depth,
       count: g.pulls.length,
-      groups: last ? [] : split(g.pulls, levels, level + 1, key, depth + 1),
+      groups: last ? [] : split(g.pulls, levels, level + 1, key, depth + 1, chosen),
       nodes: last ? stack(g.pulls) : [],
     }
   })
 }
 
-export function groupPulls(pulls: InboxPull[], levels: GroupBy[]): PullGroup[] {
+export function groupPulls(pulls: InboxPull[], levels: GroupBy[], chosen: string[] = []): PullGroup[] {
   if (!levels.length) return [{ key: 'all', title: '', level: 0, count: pulls.length, groups: [], nodes: stack(pulls) }]
-  return split(pulls, levels, 0, '', 0)
+  return split(pulls, levels, 0, '', 0, chosen)
 }
 
 export function foldKeys(groups: PullGroup[]): string[] {

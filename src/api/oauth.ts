@@ -4,7 +4,7 @@ const STATE_KEY = 'pocket-review.oauth-state'
 const ERROR_KEY = 'pocket-review.oauth-error'
 const ENDPOINT = (import.meta.env.VITE_OAUTH_ENDPOINT as string | undefined) ?? './api/oauth'
 
-function redirectUri(): string {
+function appUrl(): string {
   return window.location.origin + window.location.pathname
 }
 
@@ -24,7 +24,6 @@ export function startOAuth(clientId: string) {
   sessionStorage.setItem(STATE_KEY, state)
   const params = new URLSearchParams({
     client_id: clientId,
-    redirect_uri: redirectUri(),
     scope: 'repo read:org',
     state,
   })
@@ -42,7 +41,7 @@ export async function completeOAuth(): Promise<void> {
   const code = params.get('code')
   const githubError = params.get('error_description') ?? params.get('error')
   if (!code && !githubError) return
-  window.history.replaceState(null, '', redirectUri() + window.location.hash)
+  window.history.replaceState(null, '', appUrl() + window.location.hash)
   const expected = sessionStorage.getItem(STATE_KEY)
   sessionStorage.removeItem(STATE_KEY)
   try {
@@ -51,7 +50,7 @@ export async function completeOAuth(): Promise<void> {
     const res = await fetch(ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, redirect_uri: redirectUri() }),
+      body: JSON.stringify({ code }),
     })
     const body = await res.json().catch(() => ({}))
     if (!res.ok || !body.access_token) {

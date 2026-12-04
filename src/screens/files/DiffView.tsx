@@ -64,6 +64,7 @@ const DiffRow = memo(function DiffRow({
   marks,
   sem,
   movedLabel,
+  lone,
   selected,
   onTap,
   fold,
@@ -74,6 +75,7 @@ const DiffRow = memo(function DiffRow({
   marks: Range[] | undefined
   sem: LineState | undefined
   movedLabel: string | undefined
+  lone: boolean
   selected: boolean
   onTap: (i: number) => void
   fold?: FoldMark
@@ -83,7 +85,7 @@ const DiffRow = memo(function DiffRow({
   const marked = useMemo(() => (marks && html !== undefined ? markHtml(html, marks) : html), [html, marks])
   return (
     <div
-      className={`dl dl-${line.kind}${sem ? ` dl-${sem}` : ''}${marks ? ' dl-words' : ''}${selected ? ' dl-sel' : ''}`}
+      className={`dl dl-${line.kind}${sem ? ` dl-${sem}` : ''}${marks ? ' dl-words' : ''}${lone ? ' dl-lone' : ''}${selected ? ' dl-sel' : ''}`}
       data-i={line.index}
       data-o={line.oldNo ?? undefined}
       data-n={line.newNo ?? undefined}
@@ -719,6 +721,7 @@ export function DiffView({
       marks={sem?.marks.get(line.index)}
       sem={sem?.state.get(line.index)}
       movedLabel={movedLabel(line)}
+      lone={!!sem && line.kind !== 'ctx' && !sem.pair.has(line.index) && !sem.state.has(line.index)}
       selected={line.index >= lo && line.index <= hi}
       onTap={onTap}
       fold={markFor(primaryLine(line, primary ?? 'new'))}

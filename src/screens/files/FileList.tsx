@@ -50,6 +50,7 @@ export function FileList({
   }, [files, filter])
 
   const nextUnviewed = files.findIndex((f) => viewed?.[f.filename] !== 'VIEWED')
+  const startLabel = viewedCount === 0 ? 'Start reviewing' : nextUnviewed >= 0 ? 'Next unviewed' : 'Read again'
   const pct = files.length ? (viewedCount / files.length) * 100 : 0
 
   return (
@@ -130,9 +131,14 @@ export function FileList({
 
       <div className="files-bottombar">
         {files.length > 0 && (
-          <button className="btn grow" onClick={() => onOpen(nextUnviewed >= 0 ? nextUnviewed : 0)}>
-            {viewedCount === 0 ? 'Start reviewing' : nextUnviewed >= 0 ? 'Next unviewed' : 'Read again'}
+          <button
+            className="btn grow"
+            aria-label={startLabel}
+            onClick={() => onOpen(nextUnviewed >= 0 ? nextUnviewed : 0)}
+          >
+            <span className="bar-text">{startLabel}</span>
             <ArrowRight size={18} />
+            <span className="rail-text">{viewedCount === 0 ? 'Start' : nextUnviewed >= 0 ? 'Next' : 'Again'}</span>
           </button>
         )}
         <ReviewButton count={pendingCount} onClick={onOpenReview} />

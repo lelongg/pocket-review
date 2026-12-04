@@ -8,7 +8,8 @@ export function ReviewButton({ count, onClick, compact }: { count: number; onCli
       aria-label={`Review${count ? `, ${count} pending` : ''}`}
     >
       <ChatIcon size={18} />
-      <span>{compact ? 'Review' : 'Finish review'}</span>
+      <span className="bar-text">{compact ? 'Review' : 'Finish review'}</span>
+      <span className="rail-text">Review</span>
       {count > 0 && <span className="review-count">{count}</span>}
     </button>
   )

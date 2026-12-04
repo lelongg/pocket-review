@@ -155,3 +155,39 @@
 .flist-row .viewed-box {
   width: 52px;
 }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .flist-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 10px;
+    padding: 6px 10px 0;
+    transition: top 0.2s ease;
+  }
+
+  .flist-toolbar .rscope {
+    margin-bottom: 0;
+    min-height: 40px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  .flist-search {
+    height: 40px;
+  }
+
+  .flist-progress {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+    padding: 0 2px;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .flist-bar {
+    grid-column: 1 / -1;
+    margin: 6px -10px 0;
+  }
+}

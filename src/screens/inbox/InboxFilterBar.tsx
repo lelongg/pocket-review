@@ -116,7 +116,43 @@ const GROUP: { id: GroupBy; label: string }[] = [
   { id: 'author', label: 'Author' },
 ]
 
-function GroupLevels({ value, onChange }: { value: GroupBy[]; onChange: (v: GroupBy[]) => void }) {
+function LabelPicker({ value, options, onChange }: { value: string[]; options: { name: string; color: string }[]; onChange: (v: string[]) => void }) {
+  return (
+    <div className="ifl-level-labels">
+      <span className="muted">{value.length ? 'Groups for' : 'A group per label, or pick some'}</span>
+      {options.map((l) => {
+        const on = value.includes(l.name)
+        return (
+          <button
+            key={l.name}
+            type="button"
+            aria-pressed={on}
+            className={`ifl-pick ifl-pick-sm${on ? ' is-on' : ''}`}
+            onClick={() => onChange(on ? value.filter((x) => x !== l.name) : [...value, l.name])}
+          >
+            <span className="label-chip-dot" style={{ background: `#${l.color}` }} />
+            {l.name}
+          </button>
+        )
+      })}
+      {value.length > 0 && <span className="muted">others in “Other”</span>}
+    </div>
+  )
+}
+
+function GroupLevels({
+  value,
+  onChange,
+  labels,
+  labelOptions,
+  onLabels,
+}: {
+  value: GroupBy[]
+  onChange: (v: GroupBy[]) => void
+  labels: string[]
+  labelOptions: { name: string; color: string }[]
+  onLabels: (v: string[]) => void
+}) {
   const rest = GROUP.filter((o) => !value.includes(o.id))
   const swap = (i: number, j: number) => {
     const next = [...value]
@@ -138,6 +174,7 @@ function GroupLevels({ value, onChange }: { value: GroupBy[]; onChange: (v: Grou
           <button type="button" className="icon-btn" aria-label={`Remove ${label(GROUP, id)}`} onClick={() => onChange(value.filter((x) => x !== id))}>
             <Icon name="x" size={18} />
           </button>
+          {id === 'label' && <LabelPicker value={labels} options={labelOptions} onChange={onLabels} />}
         </div>
       ))}
       {rest.length > 0 && (
@@ -187,6 +224,12 @@ export function InboxFilterBar({
   const set = (patch: Partial<InboxFilters>) => onChange({ ...filters, ...patch })
   const count = activeCount(filters)
 
+  const labelOptions = useMemo(() => {
+    const seen = new Map<string, string>()
+    for (const p of inbox ?? []) for (const l of p.labels?.nodes ?? []) seen.set(l.name, l.color)
+    for (const n of filters.groupLabels) if (!seen.has(n)) seen.set(n, '8b949e')
+    return [...seen.entries()].map(([name, color]) => ({ name, color })).sort((a, b) => a.name.localeCompare(b.name))
+  }, [inbox, filters.groupLabels])
   const same = (k: keyof InboxFilters) => JSON.stringify(filters[k]) === JSON.stringify(saved[k])
   const revert = (k: keyof InboxFilters) => () => set({ [k]: saved[k] })
   const text_ = (v: string, empty: string) => v.trim() || empty
@@ -200,6 +243,7 @@ export function InboxFilterBar({
     ...(same('checks') ? [] : [{ key: 'c', text: `Checks ${label(CHECKS, filters.checks).toLowerCase()}`, clear: revert('checks') }]),
     ...(same('review') ? [] : [{ key: 'v', text: `Review ${label(REVIEW, filters.review).toLowerCase()}`, clear: revert('review') }]),
     ...(same('group') ? [] : [{ key: 'g', text: filters.group.length ? `By ${filters.group.map((g) => label(GROUP, g).toLowerCase()).join(' › ')}` : 'No grouping', clear: revert('group') }]),
+    ...(same('groupLabels') ? [] : [{ key: 'gl', text: filters.groupLabels.length ? `Label groups: ${filters.groupLabels.join(', ')}` : 'All label groups', clear: revert('groupLabels') }]),
     ...(same('sort') ? [] : [{ key: 's', text: `Sort ${label(SORT, filters.sort).toLowerCase()}`, clear: revert('sort') }]),
   ]
 
@@ -269,7 +313,13 @@ export function InboxFilterBar({
         <div className="ifl-sheet">
           <section>
             <h3>Group by</h3>
-            <GroupLevels value={filters.group} onChange={(group) => set({ group })} />
+            <GroupLevels
+              value={filters.group}
+              onChange={(group) => set({ group })}
+              labels={filters.groupLabels}
+              labelOptions={labelOptions}
+              onLabels={(groupLabels) => set({ groupLabels })}
+            />
           </section>
           <section>
             <h3>Me</h3>

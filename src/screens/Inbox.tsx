@@ -118,7 +118,7 @@ export function Inbox() {
   }
 
   const data = current.data?.[view.id]
-  const groups = data ? groupPulls(data.pulls, filters.group) : undefined
+  const groups = data ? groupPulls(data.pulls, filters.group, filters.groupLabels) : undefined
   const foldable = groups ? foldKeys(groups) : []
   const allShut = foldable.length > 0 && foldable.every((k) => folded.has(k))
   const toggleAll = () => setFolded(allShut ? new Set() : new Set(foldable))

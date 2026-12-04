@@ -19,5 +19,6 @@ export interface NavProvider {
   references?(target: RefTarget): Promise<References | null>
   init?(params: InitParams): void
   warm?(mode: WarmMode, changed: ChangedFile[]): void
+  setChanged?(changed: ChangedFile[]): void
   peek?(side: Side, path: string, line: number, before: number, after: number): Promise<PeekResult | null>
 }

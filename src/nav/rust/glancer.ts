@@ -34,6 +34,11 @@ const READY_TIMEOUT_MS = 300000
 const MAX_SOURCES = 4000
 const ARCHIVE_ABOVE = 150
 
+export function sourceBudget(deviceMemory: number | undefined): number {
+  const gb = deviceMemory ?? 4
+  return (gb >= 8 ? 96 : gb >= 4 ? 48 : 24) * 1048576
+}
+
 export function guestToPath(guest: string, root = ''): string {
   if (guest.startsWith(WORK)) return (root ? root + '/' : '') + guest.slice(WORK.length)
   if (guest.startsWith(SYSROOT)) return '@std/' + guest.slice(SYSROOT.length)
@@ -142,6 +147,7 @@ export class GlancerProvider implements NavProvider {
   private sessionKey = ''
   private current: Session | null = null
   private disabled = new Set<string>()
+  private excluded: string[] = []
   private texts = new Map<string, string>()
   private warmKey = ''
   private warming = false
@@ -163,6 +169,7 @@ export class GlancerProvider implements NavProvider {
     this.repo = p.repo
     this.headSha = p.headSha
     this.texts.clear()
+    this.excluded = []
     const old = this.session
     this.session = null
     this.sessionKey = ''
@@ -170,7 +177,12 @@ export class GlancerProvider implements NavProvider {
     void old?.then((s) => s?.conn.dispose())
   }
 
+  setChanged(changed: ChangedFile[]) {
+    this.changed = changed
+  }
+
   warm(mode: WarmMode, changed: ChangedFile[]) {
+    this.changed = changed
     const first = changed.find((f) => f.status !== 'removed' && f.filename.endsWith('.rs'))
     const key = `${this.owner}/${this.repo}@${this.headSha}`
     if (!first || !this.headSha || this.warming || this.warmKey === key || this.session) return
@@ -249,16 +261,9 @@ export class GlancerProvider implements NavProvider {
     await (await openCache(INDEX_CACHE))?.put(key, new Response(String(ms))).catch(() => undefined)
   }
 
-  private async start(root: string, key: string, paths: string[], file: string): Promise<Session | null> {
-    const problems = glancerProblems()
-    if (problems.length) {
-      this.disabled.add(key)
-      this.status.set('failed', problems.join(', '))
-      return null
-    }
+  private async prepare(root: string, paths: string[], file: string, t0: number): Promise<Record<string, Uint8Array>> {
+    const encoder = new TextEncoder()
     const side = this.deps.host.side('RIGHT')
-    const t0 = Date.now()
-    this.status.set('starting')
     const prefix = root ? root + '/' : ''
     const wanted = (p: string) =>
       p.startsWith(prefix) && (p.endsWith('.rs') || p.endsWith('/Cargo.toml') || p === prefix + 'Cargo.toml' || p === prefix + 'Cargo.lock') && !/(^|\/)target\//.test(p.slice(prefix.length))
@@ -276,27 +281,61 @@ export class GlancerProvider implements NavProvider {
     }
     const read = (p: string) => (files?.has(p) ? Promise.resolve(files.get(p)!) : side.source(p).catch(() => null))
     this.status.note('starting', 'reading the workspace')
-    const plan = await planWorkspace({
-      root,
-      paths,
-      read,
-      fetchCrate,
-      focus: [file, ...this.changed.filter((f) => f.status !== 'removed' && f.filename.endsWith('.rs')).map((f) => f.filename)],
-      onCrates: (done, total) => this.status.note('starting', `downloading crates ${done}/${total}`),
-    })
-    if (plan.missing.length) this.log(`unavailable crates: ${plan.missing.join(', ')}`)
-    if (plan.focused < plan.members) this.log(`indexing ${plan.focused} of ${plan.members} workspace members touched by the pull request, with their dependencies`)
-    const dirs = plan.memberDirs.map((m) => ({ prefix: m.dir ? m.dir + '/' : '', included: m.included })).sort((a, b) => b.prefix.length - a.prefix.length)
-    const metadata = plan.metadata as { packages: { name: string; targets: { name: string; src_path: string }[] }[] }
+    const crates = new Map<string, Promise<Uint8Array>>()
+    const crate = (name: string, version: string) => {
+      const k = `${name}@${version}`
+      let hit = crates.get(k)
+      if (!hit) crates.set(k, (hit = fetchCrate(name, version)))
+      return hit
+    }
+    const plan = async (focus: string[]) => {
+      const p = await planWorkspace({ root, paths, read, fetchCrate: crate, focus, onCrates: (done, total) => this.status.note('starting', `downloading crates ${done}/${total}`) })
+      const dirs = p.memberDirs.map((m) => ({ prefix: m.dir ? m.dir + '/' : '', included: m.included })).sort((a, b) => b.prefix.length - a.prefix.length)
+      let bytes = 0
+      for (const [path, d] of Object.entries(p.writes)) if (path.endsWith('.rs')) bytes += typeof d === 'string' ? d.length : d.byteLength
+      for (const path of sources) if (path.endsWith('.rs') && (dirs.find((d) => path.startsWith(d.prefix))?.included ?? true)) bytes += files?.get(path)?.length ?? 8192
+      return { plan: p, dirs, bytes }
+    }
+    const touched = this.changed.filter((f) => f.status !== 'removed' && f.filename.endsWith('.rs')).map((f) => f.filename)
+    const budget = sourceBudget((navigator as { deviceMemory?: number }).deviceMemory)
+    let chosen = await plan([file, ...touched])
+    if (chosen.bytes > budget && chosen.plan.focused > 1) {
+      const memberOf = (f: string) => chosen.dirs.find((d) => f.startsWith(d.prefix))?.prefix ?? ''
+      const counts = new Map<string, string[]>()
+      for (const f of touched) counts.set(memberOf(f), [...(counts.get(memberOf(f)) ?? []), f])
+      counts.delete(memberOf(file))
+      const ranked = [...counts.values()].sort((a, b) => b.length - a.length)
+      const all = chosen
+      let lo = 0
+      let hi = ranked.length - 1
+      let best = await plan([file])
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2)
+        const attempt = await plan([file, ...ranked.slice(0, mid).flat()])
+        if (attempt.bytes <= budget) {
+          best = attempt
+          lo = mid
+        } else hi = mid - 1
+      }
+      this.log(`the ${all.plan.focused} members touched by the pull request need ${(all.bytes / 1048576).toFixed(0)} MB of sources, over the ${(budget / 1048576).toFixed(0)} MB budget: indexing ${best.plan.focused} of them (${(best.bytes / 1048576).toFixed(0)} MB), starting from ${file}`)
+      chosen = best
+    }
+    const { plan: workspace, dirs } = chosen
+    if (workspace.missing.length) this.log(`unavailable crates: ${workspace.missing.join(', ')}`)
+    if (workspace.focused < workspace.members) this.log(`indexing ${workspace.focused} of ${workspace.members} workspace members, with their dependencies`)
+    this.excluded = dirs.filter((d) => !d.included && d.prefix).map((d) => d.prefix)
+    const metadata = workspace.metadata as { packages: { name: string; targets: { name: string; src_path: string }[] }[] }
     const roots = new Set(metadata.packages.flatMap((p) => p.targets.map((t) => t.src_path)).filter((p) => p.startsWith(WORK)).map((p) => prefix + p.slice(WORK.length)))
     const inMember = sources.filter((p) => dirs.find((d) => p.startsWith(d.prefix))?.included ?? true)
     const included = [...new Set([...inMember.filter((p) => roots.has(p)), ...inMember.filter((p) => !roots.has(p)).slice(0, MAX_SOURCES)])]
     if (inMember.length > MAX_SOURCES) this.log(`loading ${included.length} of ${inMember.length} source files`)
-    const writes: Record<string, string | Uint8Array> = { ...plan.writes }
+    const writes: Record<string, Uint8Array> = {}
+    const own = (d: string | Uint8Array) => (typeof d === 'string' ? encoder.encode(d) : d.byteOffset === 0 && d.byteLength === d.buffer.byteLength ? d : d.slice())
+    for (const [p, d] of Object.entries(workspace.writes)) writes[p] = own(d)
     let loaded = 0
     await pool(included, 8, async (p) => {
       const text = await read(p)
-      if (text !== null) writes[WORK + p.slice(prefix.length)] = text
+      if (text !== null) writes[WORK + p.slice(prefix.length)] = encoder.encode(text)
       if (++loaded % 20 === 0) this.status.note('starting', `loading included ${loaded}/${included.length}`)
     })
     for (const pkg of metadata.packages) {
@@ -306,9 +345,22 @@ export class GlancerProvider implements NavProvider {
         return ok
       })
     }
-    writes['/rg/meta/cargo-metadata.json'] = JSON.stringify(metadata)
+    writes['/rg/meta/cargo-metadata.json'] = encoder.encode(JSON.stringify(metadata))
     this.status.note('starting', 'starting the server')
-    this.log(`workspace ready in ${Date.now() - t0} ms: ${included.length} files, ${Object.keys(plan.writes).length} dependency files`)
+    this.log(`workspace ready in ${Date.now() - t0} ms: ${included.length} files, ${Object.keys(workspace.writes).length} dependency files`)
+    return writes
+  }
+
+  private async start(root: string, key: string, paths: string[], file: string): Promise<Session | null> {
+    const problems = glancerProblems()
+    if (problems.length) {
+      this.disabled.add(key)
+      this.status.set('failed', problems.join(', '))
+      return null
+    }
+    const t0 = Date.now()
+    this.status.set('starting')
+    const writes = await this.prepare(root, paths, file, t0)
     if (this.sessionKey !== key) return null
     const cached = await (await openCache(INDEX_CACHE))?.match(this.indexKey(root))
     const conn = await startGlancerWasm({ base: lspBase(), writes, cached: cached ? await cached.arrayBuffer() : undefined }, {
@@ -316,6 +368,7 @@ export class GlancerProvider implements NavProvider {
         if (this.sessionKey === key) this.status.progress(pr)
         if (pr.stage !== 'download') this.log(`${pr.stage} ${Date.now() - t0} ms`)
       },
+      onNote: (text) => this.log(text),
     })
     let markReady!: (ok: boolean) => void
     const session: Session = { key, root, conn, ready: new Promise((r) => (markReady = r)), isReady: false, opened: new Set() }
@@ -389,6 +442,7 @@ export class GlancerProvider implements NavProvider {
       markReady(true)
       if (this.current === session) this.status.set('ready')
       this.log(`ready ${Date.now() - t0} ms after start`)
+      void conn.stderr().then((err) => err.split('\n').filter((l) => /^(indexed in|skipped|the saved index|files )/.test(l)).forEach((l) => this.log(l)))
       if (indexingSince) void this.saveDuration(durationKey, Date.now() - indexingSince)
       setTimeout(() => void this.saveIndex(session), 5000)
       setTimeout(() => void this.saveIndex(session), 180000)
@@ -439,7 +493,9 @@ export class GlancerProvider implements NavProvider {
       this.status.set('failed', paths.length ? 'no Cargo.toml above this file' : 'repository tree not loaded')
       return null
     }
-    const key = `${this.owner}/${this.repo}@${this.headSha}:${root}`
+    const base = `${this.owner}/${this.repo}@${this.headSha}:${root}`
+    const outside = this.excluded.filter((d) => file.startsWith(d)).sort((a, b) => b.length - a.length)[0]
+    const key = outside ? `${base}#${outside}` : this.sessionKey === base || this.sessionKey.startsWith(base + '#') ? this.sessionKey : base
     if (this.disabled.has(key)) return null
     if (this.sessionKey !== key) {
       const old = this.session

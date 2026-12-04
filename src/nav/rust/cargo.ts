@@ -246,6 +246,29 @@ function lockKey(name: string, version: string) {
   return `${name} ${version}`
 }
 
+const unpacked = new WeakMap<Uint8Array, Promise<{ manifest: Toml | null; files: [string, Uint8Array][] }>>()
+
+function unpackCrate(gz: Uint8Array, dirName: string): Promise<{ manifest: Toml | null; files: [string, Uint8Array][] }> {
+  let hit = unpacked.get(gz)
+  if (hit) return hit
+  hit = (async () => {
+    const tar = new Uint8Array(await new Response(new Blob([gz as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+    let manifest: Toml | null = null
+    const files: [string, Uint8Array][] = []
+    for (const e of readTar(tar)) {
+      if (e.type !== 'file') continue
+      const parts = e.path.split('/')
+      if (parts[1] !== dirName) continue
+      const inner = parts.slice(2).join('/')
+      if (inner === 'Cargo.toml') manifest = parse(new TextDecoder().decode(e.data)) as Toml
+      if (inner === 'Cargo.toml' || (inner.endsWith('.rs') && !/^(tests|benches|examples)\//.test(inner)) || inner.endsWith('.md')) files.push([inner, e.data.slice()])
+    }
+    return { manifest, files }
+  })()
+  unpacked.set(gz, hit)
+  return hit
+}
+
 export async function planWorkspace(src: WorkspaceSource): Promise<WorkspacePlan> {
   const root = src.root
   const pathSet = new Set(src.paths)
@@ -354,18 +377,10 @@ export async function planWorkspace(src: WorkspaceSource): Promise<WorkspacePlan
     p = (async () => {
       try {
         const gz = await src.fetchCrate(name, version, entry.checksum)
-        const tar = new Uint8Array(await new Response(new Blob([gz as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
         const dirName = `${name}-${version}`
         const guestDir = `${DEPS}/${dirName}`
-        let manifest: Toml | null = null
-        for (const e of readTar(tar)) {
-          if (e.type !== 'file') continue
-          const parts = e.path.split('/')
-          if (parts[1] !== dirName) continue
-          const inner = parts.slice(2).join('/')
-          if (inner === 'Cargo.toml') manifest = parse(new TextDecoder().decode(e.data)) as Toml
-          if (inner === 'Cargo.toml' || (inner.endsWith('.rs') && !/^(tests|benches|examples)\//.test(inner)) || inner.endsWith('.md')) writes[`${guestDir}/${inner}`] = e.data
-        }
+        const { manifest, files } = await unpackCrate(gz, dirName)
+        for (const [inner, data] of files) writes[`${guestDir}/${inner}`] = data
         if (!manifest) return null
         const pk = asRecord(manifest.package)
         const edition = asString(pk.edition) ?? '2015'

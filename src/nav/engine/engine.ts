@@ -144,6 +144,7 @@ export class NavEngine {
 
   setChanged(changed: ChangedFile[]) {
     this.changed = changed
+    for (const provider of this.providers) provider.setChanged?.(changed)
     this.warmProviders()
     for (const side of ['LEFT', 'RIGHT'] as Side[]) {
       const s = this.sides[side]

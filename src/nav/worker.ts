@@ -9,6 +9,7 @@ import rustUrl from './grammars/tree-sitter-rust.wasm?url'
 import tsxUrl from './grammars/tree-sitter-tsx.wasm?url'
 import typescriptUrl from './grammars/tree-sitter-typescript.wasm?url'
 import type { LangId, WorkerRequest, WorkerResponse } from './protocol.ts'
+import { typescriptProvider } from './ts/provider.ts'
 
 const GRAMMARS: Record<LangId, string> = {
   typescript: typescriptUrl,
@@ -56,6 +57,8 @@ const engine = new NavEngine({
   },
   onProgress: (progress) => post({ type: 'progress', progress }),
 })
+
+engine.use(typescriptProvider(engine.providerHost()))
 
 async function handle(req: WorkerRequest): Promise<unknown> {
   switch (req.type) {

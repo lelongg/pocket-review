@@ -295,7 +295,8 @@
   font-size: 14px;
 }
 
-a.ov-list-row:active {
+a.ov-list-row:active,
+.ov-list-row:active {
   background: var(--bg-subtle);
 }
 

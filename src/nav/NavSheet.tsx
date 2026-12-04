@@ -1,7 +1,7 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { BottomSheet } from '../components/BottomSheet'
 import { Icon } from '../components/Icon'
-import type { IndexProgress, LangId, Loc, PeekResult, RefGroup, RefHit, References, Resolution, Side, SymbolKind, TapRequest } from './protocol'
+import type { Hover, IndexProgress, LangId, Loc, PeekResult, RefGroup, RefHit, References, Resolution, Side, SymbolKind, TapRequest } from './protocol'
 import { family, isKeyword, TOKEN_RE } from './words'
 import './NavSheet.css'
 
@@ -149,6 +149,15 @@ function ResultCard({ loc, actions }: { loc: Loc; actions: NavActions }) {
   )
 }
 
+function HoverCard({ hover }: { hover: Hover }) {
+  return (
+    <div className="nav-hover">
+      <pre className="nav-hover-sig">{hover.signature}</pre>
+      {hover.docs && <p className="nav-hover-docs">{hover.docs}</p>}
+    </div>
+  )
+}
+
 function DefinitionTab({ view, actions }: { view: SymbolView; actions: NavActions }) {
   const res = view.res
   if (view.error) {
@@ -166,6 +175,7 @@ function DefinitionTab({ view, actions }: { view: SymbolView; actions: NavAction
   const singleInPr = single && actions.inPr(single.side, single.path)
   return (
     <div className="nav-list">
+      {res.hover && <HoverCard hover={res.hover} />}
       {single && singleInPr && (
         <button type="button" className="btn btn-primary btn-block nav-go" onClick={() => actions.goTo(single.side, single.path, single.line)}>
           Go to definition

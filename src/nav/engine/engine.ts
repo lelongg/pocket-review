@@ -123,6 +123,7 @@ export class NavEngine {
     this.sides.RIGHT.sha = p.headSha
     this.sides.LEFT.sha = p.baseSha
     this.pkgRoots.clear()
+    for (const provider of this.providers) provider.init?.(p)
     this.warm('RIGHT')
   }
 
@@ -626,6 +627,10 @@ export class NavEngine {
   }
 
   async peek(side: Side, path: string, line: number, before: number, after: number): Promise<PeekResult> {
+    for (const p of this.providers) {
+      const r = await p.peek?.(side, path, line, before, after).catch(() => null)
+      if (r) return r
+    }
     await this.loadTree(side)
     const src = await this.source(side, path)
     if (src === null) throw new Error('File not available')

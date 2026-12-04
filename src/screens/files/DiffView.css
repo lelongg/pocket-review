@@ -439,3 +439,24 @@
   gap: 3px;
   color: var(--accent);
 }
+
+.diff-flip .dl-change-mod .dl-add:not(.dl-sel),
+.diff-flip .dl-change-mod .dl-del:not(.dl-sel) {
+  background: var(--mod-bg);
+}
+
+.diff-flip .dl-change-mod .dl-add:not(.dl-sel) .dl-num,
+.diff-flip .dl-change-mod .dl-del:not(.dl-sel) .dl-num {
+  background: linear-gradient(var(--mod-num), var(--mod-num)), var(--bg);
+}
+
+.diff-flip .dl-change-mod .dl-sign {
+  width: calc(var(--code-size) * 1.4);
+  font-size: 0;
+}
+
+.diff-flip .dl-change-mod .dl-sign::after {
+  content: '~';
+  font-size: var(--code-size);
+  color: var(--warning);
+}

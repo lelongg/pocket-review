@@ -29,7 +29,7 @@ export default defineConfig({
       workbox: {
         navigateFallback: 'index.html',
         globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
-        globIgnores: ['**/tree-sitter-*.wasm'],
+        globIgnores: ['**/tree-sitter-*.wasm', '**/ts.worker-*.js'],
         runtimeCaching: [
           {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/tree-sitter-[\w-]+\.wasm$/.test(url.pathname),
@@ -37,6 +37,15 @@ export default defineConfig({
             options: {
               cacheName: 'nav-grammars',
               expiration: { maxEntries: 20, maxAgeSeconds: 31536000 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/ts\.worker-[\w-]+\.js$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'nav-typescript',
+              expiration: { maxEntries: 2, maxAgeSeconds: 31536000 },
               cacheableResponse: { statuses: [200] },
             },
           },

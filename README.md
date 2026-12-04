@@ -2,7 +2,12 @@
 
 A mobile-first web app to review GitHub pull requests from your phone: inbox of PRs waiting for you, one-file-at-a-time diff reader with swipe navigation and syntax highlighting, inline and range comments with suggestions, a pending review that survives reloads, approve / request changes, thread resolution and merging. It installs as a PWA ("Add to Home Screen").
 
-The app is a static single-page app that talks to `api.github.com` directly from the browser. The only server-side piece is the OAuth code exchange at `/api/oauth`, because GitHub does not allow that exchange from a browser (no CORS on `github.com/login/oauth/access_token`) and it needs the client secret. The token is then kept in the browser's `localStorage` only.
+The app is a static single-page app that talks to `api.github.com` directly from the browser. The server-side pieces are two small relays:
+
+- `/api/oauth` does the OAuth code exchange, because GitHub does not allow that exchange from a browser (no CORS on `github.com/login/oauth/access_token`) and it needs the client secret. The token is then kept in the browser's `localStorage` only.
+- `/api/logs` fetches a GitHub Actions job log with the token the browser sends, because the log download redirects to blob storage that does not send CORS headers. It stores nothing and only forwards `GET /repos/{owner}/{repo}/actions/jobs/{id}/logs`.
+
+Tapping a check run on a pull request opens a check screen: status and duration, annotations that jump to the line in the diff, the check's summary, and for GitHub Actions the job log split by step with ANSI colours, failing steps opened, jump between errors, search, line wrapping, copy of a step's log, and re-run of the failed jobs or of the job.
 
 ## Offline and instant start
 
@@ -31,7 +36,7 @@ Connect the repository as a Pages project with build command `npm run build`, ou
 
 If the OAuth endpoint is missing or not configured, the sign-in screen falls back to a personal access token (classic with `repo` and `read:org`, or fine-grained with Pull requests read/write and Contents, Commit statuses, Checks read).
 
-`VITE_OAUTH_ENDPOINT` can point the app at a token exchange endpoint hosted elsewhere (default `./api/oauth`).
+`VITE_OAUTH_ENDPOINT` can point the app at a token exchange endpoint hosted elsewhere (default `./api/oauth`), and `VITE_LOGS_ENDPOINT` does the same for the log relay (default `./api/logs`).
 
 ## Folding
 
@@ -45,6 +50,15 @@ npm run dev
 ```
 
 `npm run build` type-checks and builds to `dist/`. `npx wrangler dev` runs the built app together with the OAuth endpoint.
+
+## Precise TypeScript navigation
+
+Tapping a symbol in a TypeScript or JavaScript file runs the real TypeScript language service (the JavaScript build of TypeScript 6, aliased as `typescript-js`, since TypeScript 7 is native code) in a dedicated web worker, `src/nav/ts/`. Definitions, references and hover are resolved with full type information; whenever the service fails or runs past its time budget the tree-sitter engine answers instead.
+
+- The worker chunk (about 1 MB gzipped) is only downloaded for pull requests that touch TypeScript or JavaScript, two seconds after opening them (never with Save-Data), and the service worker caches it.
+- The program is built lazily from the tapped file: only the files it imports are read, through the same GitHub blob cache as the tree-sitter engine, plus the `.d.ts` files of its tsconfig project. References add the files that contain the name, scanned closest first and capped at 400.
+- The nearest `tsconfig.json` or `jsconfig.json` is honoured, including `extends` (local or from npm), project `references` (the project that includes the file is picked), `paths`, `customConditions` and `types`.
+- Dependency types come from jsDelivr, file by file, at the version in `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` or `bun.lock` (falling back to the declared range). With a lockfile, packages it does not list are treated as not installed. Workspace packages resolve to their sources in the repository. Standard library files come from the matching `typescript` release. Everything fetched is kept in the Cache API, and the worker stops fetching at 96 MB of source text.
 
 ## Scopes
 

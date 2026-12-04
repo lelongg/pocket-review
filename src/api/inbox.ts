@@ -92,6 +92,30 @@ export function useInbox(extra = '', sort = 'sort:updated-desc') {
   })
 }
 
+const SEARCH_ONE = `query View($q: String!) {
+  search(query: $q, type: ISSUE, first: 60) {${FIELDS}
+  }
+}`
+
+export function useSearchPulls(query: string | null) {
+  return useQuery({
+    queryKey: ['inbox-view', query],
+    enabled: !!query,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const data = await graphql<{ search: SearchResult }>(SEARCH_ONE, { q: query })
+      return { count: data.search.issueCount, pulls: data.search.nodes.filter((n): n is InboxPull => 'number' in n) }
+    },
+    refetchOnWindowFocus: true,
+    refetchInterval: 5 * 60_000,
+  })
+}
+
+export function sectionQuery(id: SectionId, extra: string, sort: string) {
+  const s = SECTIONS.find((x) => x.id === id)!
+  return `${s.query.replace(/sort:\S+/, sort)}${extra ? ` ${extra}` : ''}`
+}
+
 export function parsePullUrl(input: string): { owner: string; repo: string; number: number } | null {
   const s = input.trim()
   const url = s.match(/github\.com\/([\w.-]+)\/([\w.-]+)\/pulls?\/(\d+)/i)

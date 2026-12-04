@@ -283,3 +283,36 @@
     padding-top: 0;
   }
 }
+
+.view-name {
+  height: 42px;
+}
+
+.view-hint {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+}
+
+.view-row {
+  display: flex;
+  gap: 8px;
+}
+
+.view-row .btn {
+  flex: 1;
+  min-height: 40px;
+}
+
+.btn-danger-ghost {
+  color: var(--danger);
+}
+
+.inbox-tab-add {
+  flex: 0 0 auto;
+  width: 40px;
+  padding: 0;
+}
+
+.inbox-tab.is-view {
+  flex: 0 0 auto;
+}

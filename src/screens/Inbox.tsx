@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { SECTIONS, useInbox, type SectionId } from '../api/inbox'
+import { SECTIONS, sectionQuery, useInbox, useSearchPulls, type SectionId } from '../api/inbox'
 import { useViewer } from '../api/viewer'
 import { usePrefetchPulls } from '../offline/prefetch'
 import { Avatar } from '../components/Avatar'
@@ -13,6 +13,9 @@ import { InboxRow, InboxRowSkeleton } from './InboxRow'
 import { filterQuery, sortQualifier, useInboxFilters } from './inbox/filters'
 import { InboxFilterBar } from './inbox/InboxFilterBar'
 import { groupPulls } from './inbox/grouping'
+import { useInboxViews } from './inbox/views'
+import { ViewSheet } from './inbox/ViewSheet'
+import type { InboxFilters } from './inbox/filters'
 import './Inbox.css'
 
 const SECTION_KEY = 'pocket-review.inbox-section'
@@ -24,29 +27,38 @@ const EMPTY: Record<SectionId, { title: string; text: string }> = {
   recent: { title: 'No recent activity', text: 'Pull requests you have touched lately will show up here.' },
 }
 
-function loadSection(): SectionId {
+function loadActive(): string {
   try {
-    const v = localStorage.getItem(SECTION_KEY)
-    if (SECTIONS.some((s) => s.id === v)) return v as SectionId
+    return localStorage.getItem(SECTION_KEY) ?? 'review'
   } catch {
     return 'review'
   }
-  return 'review'
 }
 
 export function Inbox() {
   const viewer = useViewer()
-  const [filters, setFilters] = useInboxFilters()
-  const inbox = useInbox(filterQuery(filters), sortQualifier(filters))
+  const { views, add: addView, update: updateView, remove: removeView, move: moveView } = useInboxViews()
+  const [active, setActive] = useState<string>(loadActive)
+  const view = views.find((v) => v.id === active) ?? null
+  const section: SectionId = view ? view.base : SECTIONS.some((s) => s.id === active) ? (active as SectionId) : 'review'
+  const [loose, setLoose] = useInboxFilters()
+  const filters = view ? view.filters : loose
+  const setFilters = (f: InboxFilters) => (view ? updateView(view.id, { filters: f }) : setLoose(f))
+  const inbox = useInbox(view ? '' : filterQuery(loose), view ? undefined : sortQualifier(loose))
   const unfiltered = useInbox()
-  const [section, setSection] = useState<SectionId>(loadSection)
+  const viewQ = useSearchPulls(view ? sectionQuery(view.base, filterQuery(view.filters), sortQualifier(view.filters)) : null)
+  const [viewSheet, setViewSheet] = useState<'new' | 'edit' | null>(null)
+
+  useEffect(() => {
+    document.querySelector('.inbox-tab.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [active, views.length])
   const [openSheet, setOpenSheet] = useState(false)
   const [folded, setFolded] = useState<Set<string>>(() => new Set())
   const [params, setParams] = useSearchParams()
   const shared = params.get('open')
 
-  function select(id: SectionId) {
-    setSection(id)
+  function select(id: string) {
+    setActive(id)
     window.scrollTo({ top: 0 })
     try {
       localStorage.setItem(SECTION_KEY, id)
@@ -55,9 +67,10 @@ export function Inbox() {
     }
   }
 
-  const data = inbox.data?.[section]
+  const current = view ? viewQ : inbox
+  const data = view ? viewQ.data : inbox.data?.[section]
   const groups = useMemo(() => (data ? groupPulls(data.pulls, filters.group) : undefined), [data, filters.group])
-  const filtersOn = !!filterQuery(filters) || filters.sort !== 'updated'
+  const filtersOn = !!view || !!filterQuery(filters) || filters.sort !== 'updated'
   usePrefetchPulls(unfiltered.data?.review.pulls)
 
   return (
@@ -86,8 +99,8 @@ export function Inbox() {
               <button
                 key={s.id}
                 role="tab"
-                aria-selected={section === s.id}
-                className={`inbox-tab ${section === s.id ? 'is-active' : ''}`}
+                aria-selected={active === s.id}
+                className={`inbox-tab ${active === s.id ? 'is-active' : ''}`}
                 onClick={() => select(s.id)}
               >
                 {s.label}
@@ -97,14 +110,29 @@ export function Inbox() {
               </button>
             )
           })}
+          {views.map((v) => (
+            <button
+              key={v.id}
+              role="tab"
+              aria-selected={active === v.id}
+              className={`inbox-tab is-view ${active === v.id ? 'is-active' : ''}`}
+              onClick={() => (active === v.id ? setViewSheet('edit') : select(v.id))}
+            >
+              {v.name}
+              {active === v.id && viewQ.data && <span className="badge">{viewQ.data.count > 99 ? '99+' : viewQ.data.count}</span>}
+            </button>
+          ))}
+          <button type="button" className="inbox-tab inbox-tab-add" aria-label="Save as a view" title="Save as a view" onClick={() => setViewSheet('new')}>
+            <Icon name="plus" size={18} />
+          </button>
         </nav>
-        <InboxFilterBar filters={filters} onChange={setFilters} inbox={unfiltered.data} />
+        <InboxFilterBar key={view?.id ?? 'loose'} filters={filters} onChange={setFilters} inbox={unfiltered.data} />
       </TopBar>
 
-      <PullToRefresh onRefresh={() => inbox.refetch()}>
-        <main className={`inbox-list${inbox.isPlaceholderData ? ' is-stale' : ''}`}>
-          {inbox.isPending && Array.from({ length: 7 }, (_, i) => <InboxRowSkeleton key={i} />)}
-          {inbox.isError && !inbox.data && <ErrorBox error={inbox.error} onRetry={() => inbox.refetch()} title="Couldn’t load pull requests" />}
+      <PullToRefresh onRefresh={() => current.refetch()}>
+        <main className={`inbox-list${current.isPlaceholderData ? ' is-stale' : ''}`}>
+          {current.isPending && Array.from({ length: 7 }, (_, i) => <InboxRowSkeleton key={i} />)}
+          {current.isError && !current.data && <ErrorBox error={current.error} onRetry={() => current.refetch()} title="Couldn’t load pull requests" />}
           {data && data.pulls.length === 0 && filtersOn && (
             <div className="inbox-empty">
               <h2>No matching pull requests</h2>
@@ -157,6 +185,25 @@ export function Inbox() {
           )}
         </main>
       </PullToRefresh>
+
+      {viewSheet && (
+        <ViewSheet
+          open
+          title={viewSheet === 'new' ? 'New view' : 'Edit view'}
+          initialName={viewSheet === 'edit' && view ? view.name : ''}
+          initialBase={section}
+          onClose={() => setViewSheet(null)}
+          onSave={(name, base) => {
+            if (viewSheet === 'edit' && view) updateView(view.id, { name, base })
+            else select(addView({ name, base, filters: { ...filters } }))
+          }}
+          onDelete={viewSheet === 'edit' && view ? () => {
+            removeView(view.id)
+            select(view.base)
+          } : undefined}
+          onMove={viewSheet === 'edit' && view ? (dir) => moveView(view.id, dir) : undefined}
+        />
+      )}
 
       <InboxOpenSheet
         key={shared ?? ''}

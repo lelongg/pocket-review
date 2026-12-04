@@ -18,15 +18,56 @@ export function splitPath(path: string): { dir: string; base: string } {
 
 export function sortFiles(files: PullFile[]): PullFile[] {
   return [...files].sort((a, b) => {
-    const pa = splitPath(a.filename)
-    const pb = splitPath(b.filename)
-    if (pa.dir !== pb.dir) {
-      if (!pa.dir) return 1
-      if (!pb.dir) return -1
-      return pa.dir.localeCompare(pb.dir)
+    const sa = a.filename.split('/')
+    const sb = b.filename.split('/')
+    for (let i = 0; i < Math.min(sa.length, sb.length); i++) {
+      if (sa[i] === sb[i]) continue
+      const fa = i === sa.length - 1
+      const fb = i === sb.length - 1
+      if (fa !== fb) return fa ? 1 : -1
+      return sa[i].localeCompare(sb[i])
     }
-    return pa.base.localeCompare(pb.base)
+    return sa.length - sb.length
   })
+}
+
+export interface TreeFile {
+  file: PullFile
+  index: number
+}
+
+export interface TreeDir {
+  name: string
+  path: string
+  dirs: TreeDir[]
+  files: TreeFile[]
+}
+
+export function buildTree(items: TreeFile[]): TreeDir {
+  const root: TreeDir = { name: '', path: '', dirs: [], files: [] }
+  for (const item of items) {
+    const parts = item.file.filename.split('/')
+    let node = root
+    for (let i = 0; i < parts.length - 1; i++) {
+      const path = parts.slice(0, i + 1).join('/')
+      let next = node.dirs.find((d) => d.path === path)
+      if (!next) {
+        next = { name: parts[i], path, dirs: [], files: [] }
+        node.dirs.push(next)
+      }
+      node = next
+    }
+    node.files.push(item)
+  }
+  const compact = (d: TreeDir): TreeDir => {
+    let cur = d
+    while (cur.files.length === 0 && cur.dirs.length === 1) {
+      const only = cur.dirs[0]
+      cur = { ...only, name: `${cur.name}/${only.name}` }
+    }
+    return { ...cur, dirs: cur.dirs.map(compact) }
+  }
+  return { ...root, dirs: root.dirs.map(compact) }
 }
 
 export function groupThreads(comments: ReviewComment[]): Map<string, Thread[]> {

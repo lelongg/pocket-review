@@ -1,11 +1,22 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { PullFile } from '../../api/types'
 import type { ViewedMap } from './api'
 import { ArrowRight, ChatIcon, CloseIcon, SearchIcon, StatusIcon } from './icons'
-import { splitPath } from './model'
+import { Icon } from '../../components/Icon'
+import { buildTree, splitPath, type TreeDir, type TreeFile } from './model'
 import { ReviewButton } from './ReviewButton'
 import { ViewedCheckbox } from './ViewedCheckbox'
 import './FileList.css'
+
+const HIDE_KEY = 'pocket-review.hide-viewed'
+
+function readHide() {
+  try {
+    return localStorage.getItem(HIDE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 export function FileList({
   files,
@@ -36,18 +47,111 @@ export function FileList({
     [files],
   )
 
-  const groups = useMemo(() => {
-    const q = filter.trim().toLowerCase()
-    const out: { dir: string; items: { file: PullFile; index: number }[] }[] = []
+  const [hideViewed, setHideViewed] = useState(readHide)
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const q = filter.trim().toLowerCase()
+
+  const tree = useMemo(() => {
+    const items: TreeFile[] = []
     files.forEach((file, index) => {
       if (q && !file.filename.toLowerCase().includes(q)) return
-      const { dir } = splitPath(file.filename)
-      const last = out[out.length - 1]
-      if (last && last.dir === dir) last.items.push({ file, index })
-      else out.push({ dir, items: [{ file, index }] })
+      if (hideViewed && viewed?.[file.filename] === 'VIEWED') return
+      items.push({ file, index })
     })
-    return out
-  }, [files, filter])
+    return { root: buildTree(items), count: items.length }
+  }, [files, q, hideViewed, viewed])
+
+  const toggleHide = () => {
+    const next = !hideViewed
+    setHideViewed(next)
+    try {
+      localStorage.setItem(HIDE_KEY, next ? '1' : '0')
+    } catch {
+      return
+    }
+  }
+
+  const toggleDir = (path: string) =>
+    setCollapsed((cur) => {
+      const next = new Set(cur)
+      if (next.has(path)) next.delete(path)
+      else next.add(path)
+      return next
+    })
+
+  const fileRow = ({ file, index }: TreeFile, depth: number) => {
+    const state = viewed?.[file.filename]
+    const count = commentCounts.get(file.filename) ?? 0
+    return (
+      <div
+        key={file.filename}
+        className={`flist-row${state === 'VIEWED' ? ' is-viewed' : ''}`}
+        style={{ '--depth': depth } as CSSProperties}
+        role="button"
+        tabIndex={0}
+        onClick={() => onOpen(index)}
+        onKeyDown={(e) => e.key === 'Enter' && onOpen(index)}
+      >
+        <StatusIcon status={file.status} />
+        <div className="flist-name">
+          <span className="flist-base">{splitPath(file.filename).base}</span>
+          <span className="flist-stats">
+            {file.additions > 0 && <span className="num-add">+{file.additions}</span>}
+            {file.deletions > 0 && <span className="num-del">−{file.deletions}</span>}
+            {!file.patch && noPatchLabel(file) && <span className="muted">{noPatchLabel(file)}</span>}
+            {file.previous_filename && <span className="muted flist-from">renamed from {splitPath(file.previous_filename).base}</span>}
+            {count > 0 && (
+              <span className="flist-comments">
+                <ChatIcon size={13} />
+                {count}
+              </span>
+            )}
+          </span>
+        </div>
+        <ViewedCheckbox state={state} onChange={(v) => onSetViewed(file.filename, v)} />
+      </div>
+    )
+  }
+
+  const dirTotals = (d: TreeDir): { total: number; seen: number } => {
+    let total = 0
+    let seen = 0
+    const prefix = d.path + '/'
+    for (const f of files) {
+      if (!f.filename.startsWith(prefix)) continue
+      total++
+      if (viewed?.[f.filename] === 'VIEWED') seen++
+    }
+    return { total, seen }
+  }
+
+  const dirNode = (d: TreeDir, depth: number): ReactNode => {
+    const open = !!q || !collapsed.has(d.path)
+    const { total, seen } = dirTotals(d)
+    return (
+      <div key={d.path} className="flist-node">
+        <button
+          type="button"
+          className={`flist-dir${seen === total ? ' is-done' : ''}`}
+          style={{ '--depth': depth } as CSSProperties}
+          aria-expanded={open}
+          onClick={() => toggleDir(d.path)}
+        >
+          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={16} />
+          <span className="flist-dir-name">{d.name}</span>
+          <span className="flist-dir-count">
+            {seen}/{total}
+          </span>
+        </button>
+        {open && (
+          <>
+            {d.dirs.map((c) => dirNode(c, depth + 1))}
+            {d.files.map((f) => fileRow(f, depth + 1))}
+          </>
+        )}
+      </div>
+    )
+  }
 
   const nextUnviewed = files.findIndex((f) => viewed?.[f.filename] !== 'VIEWED')
   const startLabel = viewedCount === 0 ? 'Start reviewing' : nextUnviewed >= 0 ? 'Next unviewed' : 'Read again'
@@ -79,6 +183,10 @@ export function FileList({
           <span>
             <strong>{viewedCount}</strong> / {files.length} viewed
           </span>
+          <button type="button" className={`flist-hide${hideViewed ? ' is-on' : ''}`} aria-pressed={hideViewed} onClick={toggleHide}>
+            <Icon name="eye" size={15} />
+            {hideViewed ? 'Viewed hidden' : 'Hide viewed'}
+          </button>
           <span className="flist-totals">
             <span className="num-add">+{totals.add.toLocaleString()}</span>
             <span className="num-del">−{totals.del.toLocaleString()}</span>
@@ -89,45 +197,22 @@ export function FileList({
         </div>
       </div>
 
-      {groups.length === 0 && <div className="flist-empty muted">No files match “{filter}”</div>}
+      {tree.count === 0 &&
+        (q ? (
+          <div className="flist-empty muted">No files match “{filter}”</div>
+        ) : (
+          <div className="flist-empty">
+            <div className="muted">All files viewed.</div>
+            <button className="btn" onClick={toggleHide}>
+              Show viewed files
+            </button>
+          </div>
+        ))}
 
-      {groups.map((g, gi) => (
-        <section key={`${g.dir}-${gi}`} className="flist-group">
-          <div className="flist-dir">{g.dir ? `${g.dir}/` : 'Root'}</div>
-          {g.items.map(({ file, index }) => {
-            const state = viewed?.[file.filename]
-            const count = commentCounts.get(file.filename) ?? 0
-            return (
-              <div
-                key={file.filename}
-                className={`flist-row${state === 'VIEWED' ? ' is-viewed' : ''}`}
-                role="button"
-                tabIndex={0}
-                onClick={() => onOpen(index)}
-                onKeyDown={(e) => e.key === 'Enter' && onOpen(index)}
-              >
-                <StatusIcon status={file.status} />
-                <div className="flist-name">
-                  <span className="flist-base">{splitPath(file.filename).base}</span>
-                  <span className="flist-stats">
-                    {file.additions > 0 && <span className="num-add">+{file.additions}</span>}
-                    {file.deletions > 0 && <span className="num-del">−{file.deletions}</span>}
-                    {!file.patch && noPatchLabel(file) && <span className="muted">{noPatchLabel(file)}</span>}
-                    {file.previous_filename && <span className="muted flist-from">renamed from {splitPath(file.previous_filename).base}</span>}
-                    {count > 0 && (
-                      <span className="flist-comments">
-                        <ChatIcon size={13} />
-                        {count}
-                      </span>
-                    )}
-                  </span>
-                </div>
-                <ViewedCheckbox state={state} onChange={(v) => onSetViewed(file.filename, v)} />
-              </div>
-            )
-          })}
-        </section>
-      ))}
+      <div className="flist-tree">
+        {tree.root.dirs.map((d) => dirNode(d, 0))}
+        {tree.root.files.map((f) => fileRow(f, 0))}
+      </div>
 
       <div className="files-bottombar">
         {files.length > 0 && (

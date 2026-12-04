@@ -15,6 +15,9 @@ import { insertSuggestion, rangeLabel } from './format'
 import { ChatIcon, ExpandAllIcon, ExpandDownIcon, ExpandUpIcon, FoldChevron, SuggestIcon } from './icons'
 import { threadsForFile, type Thread } from './model'
 import { computeGaps, lineKeys, lineNumber, lineSide, parsePatch, type DiffLine, type Gap } from './patch'
+import type { LineState, Range } from './semdiff/engine'
+import { markHtml, markText } from './semdiff/markHtml'
+import { useSemanticDiff } from './semdiff/useSemanticDiff'
 import { useHighlightedLines } from './syntax/client'
 import { syntaxFor } from './syntax/languages'
 import { ThreadCard } from './ThreadCard'
@@ -78,6 +81,9 @@ function FoldCell({ mark, onFold }: { mark: FoldMark | undefined; onFold: (at: n
 const DiffRow = memo(function DiffRow({
   line,
   html,
+  marks,
+  sem,
+  movedLabel,
   selected,
   onTap,
   fold,
@@ -85,18 +91,23 @@ const DiffRow = memo(function DiffRow({
 }: {
   line: DiffLine
   html: string | undefined
+  marks: Range[] | undefined
+  sem: LineState | undefined
+  movedLabel: string | undefined
   selected: boolean
   onTap: (i: number) => void
   fold?: FoldMark
   onFold: (at: number) => void
 }) {
   const sign = line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ' '
+  const marked = useMemo(() => (marks && html !== undefined ? markHtml(html, marks) : html), [html, marks])
   return (
     <div
-      className={`dl dl-${line.kind}${selected ? ' dl-sel' : ''}`}
+      className={`dl dl-${line.kind}${sem ? ` dl-${sem}` : ''}${marks ? ' dl-words' : ''}${selected ? ' dl-sel' : ''}`}
       data-i={line.index}
       data-o={line.oldNo ?? undefined}
       data-n={line.newNo ?? undefined}
+      data-moved={movedLabel}
     >
       <FoldCell mark={fold} onFold={onFold} />
       <button
@@ -109,10 +120,14 @@ const DiffRow = memo(function DiffRow({
         <span>{line.newNo ?? ''}</span>
       </button>
       <span className="dl-sign" aria-hidden="true">{sign}</span>
-      {html !== undefined ? (
-        <span className="dl-code" dangerouslySetInnerHTML={{ __html: html }} />
+      {marked !== undefined ? (
+        <span className="dl-code" dangerouslySetInnerHTML={{ __html: marked }} />
       ) : (
-        <span className="dl-code">{line.text}</span>
+        <span className="dl-code">
+          {marks
+            ? markText(line.text, marks).map((p, k) => (typeof p === 'string' ? p : <mark key={k} className="dx">{p.mark}</mark>))
+            : line.text}
+        </span>
       )}
       {line.noNewline && (
         <span className="dl-nonl" title="No newline at end of file" aria-label="No newline at end of file">
@@ -274,6 +289,14 @@ export function DiffView({
   commentSide?: 'any' | 'right' | 'none'
 }) {
   const parsed = useMemo(() => parsePatch(file.patch ?? ''), [file.patch])
+  const sem = useSemanticDiff(parsed.lines)
+  const movedLabel = (line: DiffLine): string | undefined => {
+    const to = sem?.moved.get(line.index)
+    if (to == null) return undefined
+    const prev = parsed.lines[line.index - 1]
+    if (prev && prev.kind === line.kind && sem?.moved.has(prev.index)) return undefined
+    return line.kind === 'del' ? `Moved to line ${to}` : `Moved from line ${to}`
+  }
   const sources = useMemo(() => fileSources(pr, file), [pr, file])
   const hasDel = useMemo(() => parsed.lines.some((l) => l.kind === 'del'), [parsed])
   const headQ = useFileContent(sources.head)
@@ -702,6 +725,21 @@ export function DiffView({
     )
   }
 
+  const diffRow = (line: DiffLine) => (
+    <DiffRow
+      key={line.index}
+      line={line}
+      html={htmlFor(line)}
+      marks={sem?.marks.get(line.index)}
+      sem={sem?.state.get(line.index)}
+      movedLabel={movedLabel(line)}
+      selected={line.index >= lo && line.index <= hi}
+      onTap={onTap}
+      fold={markFor(primaryLine(line, primary ?? 'new'))}
+      onFold={onFold}
+    />
+  )
+
   const outdatedCount = fileThreads.outdated.length + orphanDrafts.length
   const truncated = parsed.lines.length > limit
 
@@ -719,14 +757,12 @@ export function DiffView({
                     const line = seg.line
                     return (
                       <Fragment key={line.index}>
-                        <DiffRow line={line} html={htmlFor(line)} selected={line.index >= lo && line.index <= hi} onTap={onTap} fold={markFor(primaryLine(line, primary ?? 'new'))} onFold={onFold} />
+                        {diffRow(line)}
                         {renderAfter(line)}
                       </Fragment>
                     )
                   }
-                  const row = (line: DiffLine) => (
-                    <DiffRow key={line.index} line={line} html={htmlFor(line)} selected={line.index >= lo && line.index <= hi} onTap={onTap} fold={markFor(primaryLine(line, primary ?? 'new'))} onFold={onFold} />
-                  )
+                  const row = diffRow
                   return (
                     <Fragment key={seg.change[0].index}>
                       <div className={`dl-change${seg.change.some((l) => l.kind === 'del') && seg.change.some((l) => l.kind === 'add') ? ' dl-change-mod' : ''}`}>

@@ -18,3 +18,26 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  rust-glancer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npx vite preview --port 4173 &
+      - run: for i in $(seq 1 60); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done; exit 1
+      - run: npm run e2e
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-rust-glancer
+          path: e2e-*.png

@@ -350,13 +350,13 @@ function EngineLine({ engine }: { engine?: EngineStatus }) {
         {engine.label} unavailable{engine.detail ? ` (${engine.detail})` : ''}, answers are approximate
       </div>
     )
-  const pct = engine.state === 'download' && engine.total ? Math.round(((engine.loaded ?? 0) / engine.total) * 100) : null
+  const pct = (engine.state === 'download' || engine.state === 'indexing') && engine.total ? Math.round(((engine.loaded ?? 0) / engine.total) * 100) : null
   const text =
     engine.state === 'download'
       ? `Downloading ${engine.label}${engine.total ? ` ${mb(engine.loaded ?? 0)}/${mb(engine.total)} MB` : '…'}`
       : engine.state === 'starting'
-        ? `Starting ${engine.label}…`
-        : `${engine.label} is indexing the project${engine.detail ? ` (${engine.detail})` : ''}…`
+        ? `Starting ${engine.label}${engine.detail ? ` (${engine.detail})` : ''}…`
+        : `${engine.label} is indexing the project${engine.detail ? ` (${engine.detail})` : ''}`
   return (
     <div className="nav-progress muted" aria-live="polite">
       <span>{text}</span>

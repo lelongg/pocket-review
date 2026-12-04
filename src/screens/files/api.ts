@@ -8,18 +8,23 @@ export type ViewedMap = Record<string, ViewedState>
 
 const key = (ref: PrRef, ...rest: string[]) => ['pull', ref.owner, ref.repo, ref.number, ...rest]
 
+export function filesQuery(ref: PrRef) {
+  return { queryKey: key(ref, 'files'), queryFn: () => restAll<PullFile>(`/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/files`, 30) }
+}
+
 export function useFiles(ref: PrRef) {
-  return useQuery({
-    queryKey: key(ref, 'files'),
-    queryFn: () => restAll<PullFile>(`/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/files`, 30),
-  })
+  return useQuery(filesQuery(ref))
+}
+
+export function reviewCommentsQuery(ref: PrRef) {
+  return {
+    queryKey: key(ref, 'review-comments'),
+    queryFn: () => restAll<ReviewComment>(`/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/comments`),
+  }
 }
 
 export function useReviewComments(ref: PrRef) {
-  return useQuery({
-    queryKey: key(ref, 'review-comments'),
-    queryFn: () => restAll<ReviewComment>(`/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/comments`),
-  })
+  return useQuery(reviewCommentsQuery(ref))
 }
 
 const VIEWED_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
@@ -58,8 +63,12 @@ async function fetchViewed(ref: PrRef): Promise<ViewedMap> {
   return map
 }
 
+export function viewedQuery(ref: PrRef) {
+  return { queryKey: key(ref, 'viewed'), queryFn: () => fetchViewed(ref), staleTime: 60_000 }
+}
+
 export function useViewedStates(ref: PrRef) {
-  return useQuery({ queryKey: key(ref, 'viewed'), queryFn: () => fetchViewed(ref), staleTime: 60_000 })
+  return useQuery(viewedQuery(ref))
 }
 
 const MARK = `mutation($id: ID!, $path: String!) { markFileAsViewed(input: { pullRequestId: $id, path: $path }) { clientMutationId } }`

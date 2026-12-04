@@ -10,6 +10,8 @@ Every GitHub response the app fetches is also written to IndexedDB, one entry pe
 
 The app considers itself offline when the browser says so or when a request to GitHub fails at the network level; it then probes `api.github.com/rate_limit` every 15 s and shows an "Offline" chip in the top bar until a request goes through.
 
+Pull requests waiting for your review (up to 12) are downloaded in the background once the inbox loads: details, files, comments, threads, reviews, viewed state and, unless Data Saver or a 2G connection is on, the head and base contents of each changed file (up to 80 files, skipping files with more than 4,000 changed lines). A pull request is only fetched again when its `updatedAt` changes, and file contents already stored are never downloaded twice.
+
 ## Deploying on Cloudflare
 
 The repository deploys either as a Worker with static assets (`wrangler.jsonc`, `worker/index.ts`) or as a Pages project (`functions/api/oauth.ts`). Both serve `dist` and the same `/api/oauth` endpoint.

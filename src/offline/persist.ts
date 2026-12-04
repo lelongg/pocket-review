@@ -1,4 +1,4 @@
-import { notifyManager, onlineManager, type Query, type QueryClient, type QueryFunction, type QueryFunctionContext, type QueryKey } from '@tanstack/react-query'
+import { hashKey, notifyManager, onlineManager, type Query, type QueryClient, type QueryFunction, type QueryFunctionContext, type QueryKey } from '@tanstack/react-query'
 import { clear, DATA, get, getAll, META, write } from './idb'
 
 interface Meta {
@@ -116,6 +116,16 @@ export async function persister<T>(queryFn: QueryFunction<T, QueryKey, never>, c
     }
   }
   return queryFn(ctx)
+}
+
+export async function isPersisted(key: QueryKey): Promise<boolean> {
+  if (!buster) return false
+  try {
+    const meta = await get<Meta>(META, hashKey(key))
+    return !!meta && meta.buster === buster && Date.now() - meta.updatedAt <= MAX_AGE
+  } catch {
+    return false
+  }
 }
 
 export async function prune(): Promise<void> {

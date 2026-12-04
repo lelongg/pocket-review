@@ -23,11 +23,11 @@ function log(line: string) {
   if (stderr.length > 400) stderr.splice(0, stderr.length - 400)
 }
 
-function untar(root: Directory, tar: Uint8Array, strip = '') {
+function untar(root: Directory, tar: Uint8Array, copy: boolean, strip = '') {
   for (const e of readTar(tar, '/')) {
     if (e.type !== 'file') continue
     const path = strip && e.path.startsWith(strip) ? e.path.slice(strip.length) : e.path
-    writeFile(root, path, e.data.slice())
+    writeFile(root, path, copy ? e.data.slice() : e.data)
   }
 }
 
@@ -79,6 +79,8 @@ function index() {
         return ok
       })
     }
+    const files = [...walk(rg)].length
+    post({ t: 'note', text: `indexing ${metadata.packages.filter((p) => !p.name.startsWith('pocket-review-pad-')).length} packages, ${files} files, ${(glancer.memoryBytes() / 1048576).toFixed(0)} MiB before indexing` })
     const result = glancer.call<{ stats: string }>({
       method: 'load',
       metadata,
@@ -91,8 +93,11 @@ function index() {
     notify('$/progress', { token: 'rust-glancer/index', value: { kind: 'end' } })
     notify('rust-glancer/activeWorkspaceChanged', { state: 'ready', root: '/rg/work' })
   } catch (e) {
-    const error = e instanceof Error ? e.message : String(e)
-    log(`indexing failed: ${error}`)
+    const message = e instanceof Error ? e.message : String(e)
+    const last = stderr.filter((l) => l.trim()).pop()
+    const oom = /unreachable|memory|allocation/i.test(`${message} ${last ?? ''}`)
+    const error = `${oom ? `ran out of memory at ${(glancer.memoryBytes() / 1048576).toFixed(0)} MiB` : message}${last && !oom ? `: ${last}` : ''}`
+    log(`indexing failed: ${message} ${last ?? ''}`)
     notify('rust-glancer/activeWorkspaceChanged', { state: 'failed', error })
   }
 }
@@ -139,14 +144,21 @@ async function start(req: Extract<WorkerRequest, { t: 'start' }>) {
   let wasm: Uint8Array | null = null
   for (const e of readTar(await gunzip(engine), '/')) if (e.type === 'file' && e.path.endsWith('.wasm')) wasm = e.data
   if (!wasm) throw new Error('rust-glancer.wasm missing from its bundle')
-  untar(sysroot, await gunzip(std))
-  untar(rg, await gunzip(stdIndex))
-  if (req.cached) untar(rg, await gunzip(req.cached))
+  post({ t: 'note', text: 'unpacking the standard library' })
+  untar(sysroot, await gunzip(std), false)
+  post({ t: 'note', text: 'unpacking the standard library index' })
+  untar(rg, await gunzip(stdIndex), true)
+  if (req.cached) {
+    post({ t: 'note', text: 'unpacking the saved project index' })
+    untar(rg, await gunzip(req.cached), true)
+  }
+  post({ t: 'note', text: `loading ${Object.keys(req.writes).length} project and dependency files` })
   for (const [path, data] of Object.entries(req.writes)) {
     const m = mount(path)
     if (m) writeFile(m[0], m[1], data)
   }
   post({ t: 'progress', progress: { stage: 'boot' } })
+  post({ t: 'note', text: 'compiling Rust Glancer' })
   const module = await WebAssembly.compile(wasm as BufferSource)
   glancer = await instantiate(module, { '/rg': rg, '/sysroot': sysroot }, log)
   post({ t: 'started' })

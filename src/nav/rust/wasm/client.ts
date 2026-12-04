@@ -28,6 +28,7 @@ export function startGlancerWasm(
   const replies = new Map<number, (v: unknown) => void>()
   const listeners = new Set<(method: string, params: unknown) => void>()
   let ended = false
+  let lastNote = ''
   let exitResolve!: (e: LspExit) => void
   const exited = new Promise<LspExit>((r) => (exitResolve = r))
   const ask = <T>(req: Ask): Promise<T> => {
@@ -93,6 +94,9 @@ export function startGlancerWasm(
         case 'progress':
           hooks.onProgress?.(ev.progress)
           return
+        case 'note':
+          lastNote = ev.text
+          return
         case 'started':
           hooks.onProgress?.({ stage: 'ready' })
           resolve(conn)
@@ -123,7 +127,7 @@ export function startGlancerWasm(
       }
     }
     worker.onerror = (e) => {
-      const error = e.message || 'Rust Glancer crashed'
+      const error = e.message || (lastNote ? `the browser stopped Rust Glancer while ${lastNote}, most likely out of memory` : 'Rust Glancer crashed')
       end({ code: null, stderr: error })
       reject(new Error(error))
     }

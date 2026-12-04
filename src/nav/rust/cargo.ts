@@ -75,6 +75,8 @@ export interface WorkspaceSource {
   read(path: string): Promise<string | null>
   fetchCrate(name: string, version: string, checksum?: string): Promise<Uint8Array>
   maxCrates?: number
+  focus?: string[]
+  focusAbove?: number
   onCrates?(done: number, total: number): void
 }
 
@@ -82,6 +84,9 @@ export interface WorkspacePlan {
   metadata: unknown
   writes: Record<string, string | Uint8Array>
   missing: string[]
+  memberDirs: { dir: string; included: boolean }[]
+  members: number
+  focused: number
 }
 
 function cfgEval(expr: string): boolean {
@@ -426,7 +431,14 @@ export async function planWorkspace(src: WorkspaceSource): Promise<WorkspacePlan
 
   const features = new Map<string, Set<string>>()
   const enabledDeps = new Map<string, Map<string, Pkg>>()
-  const queue: [Pkg, string[], boolean][] = [...pkgs.values()].filter((p) => p.member).map((p) => [p, [], true])
+  const allMembers = [...pkgs.values()].filter((p) => p.member)
+  const memberOf = (path: string) => {
+    const guest = `${WORK}/${path.startsWith(prefix) ? path.slice(prefix.length) : path}`
+    return allMembers.filter((p) => guest.startsWith(p.dir + '/')).sort((a, b) => b.dir.length - a.dir.length)[0]
+  }
+  const focused = new Set((src.focus ?? []).map(memberOf).filter((p): p is Pkg => !!p))
+  const roots = allMembers.length > (src.focusAbove ?? 8) && focused.size ? allMembers.filter((p) => focused.has(p)) : allMembers
+  const queue: [Pkg, string[], boolean][] = roots.map((p) => [p, [], true])
 
   const optionalExplicit = (p: Pkg) => {
     const s = new Set<string>()
@@ -594,5 +606,6 @@ export async function planWorkspace(src: WorkspaceSource): Promise<WorkspacePlan
     workspace_root: WORK,
     metadata: null,
   }
-  return { metadata, writes, missing: [...new Set(missing)] }
+  const memberInfo = allMembers.map((p) => ({ dir: joinPath(root, p.dir.slice(WORK.length + 1)), included: enabledDeps.has(p.id) }))
+  return { metadata, writes, missing: [...new Set(missing)], memberDirs: memberInfo, members: allMembers.length, focused: roots.length }
 }

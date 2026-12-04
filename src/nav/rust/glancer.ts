@@ -281,18 +281,22 @@ export class GlancerProvider implements NavProvider {
       paths,
       read,
       fetchCrate,
+      focus: [file, ...this.changed.filter((f) => f.status !== 'removed' && f.filename.endsWith('.rs')).map((f) => f.filename)],
       onCrates: (done, total) => this.status.note('starting', `downloading crates ${done}/${total}`),
     })
     if (plan.missing.length) this.log(`unavailable crates: ${plan.missing.join(', ')}`)
+    if (plan.focused < plan.members) this.log(`indexing ${plan.focused} of ${plan.members} workspace members touched by the pull request, with their dependencies`)
+    const dirs = plan.memberDirs.map((m) => ({ prefix: m.dir ? m.dir + '/' : '', included: m.included })).sort((a, b) => b.prefix.length - a.prefix.length)
+    const included = sources.filter((p) => dirs.find((d) => p.startsWith(d.prefix))?.included ?? true)
     const writes: Record<string, string | Uint8Array> = { ...plan.writes, '/rg/meta/cargo-metadata.json': JSON.stringify(plan.metadata) }
     let loaded = 0
-    await pool(sources, 8, async (p) => {
+    await pool(included, 8, async (p) => {
       const text = await read(p)
       if (text !== null) writes[WORK + p.slice(prefix.length)] = text
-      if (++loaded % 20 === 0) this.status.note('starting', `loading sources ${loaded}/${sources.length}`)
+      if (++loaded % 20 === 0) this.status.note('starting', `loading included ${loaded}/${included.length}`)
     })
     this.status.note('starting', 'starting the server')
-    this.log(`workspace ready in ${Date.now() - t0} ms: ${sources.length} files, ${Object.keys(plan.writes).length} dependency files`)
+    this.log(`workspace ready in ${Date.now() - t0} ms: ${included.length} files, ${Object.keys(plan.writes).length} dependency files`)
     if (this.sessionKey !== key) return null
     const cached = await (await openCache(INDEX_CACHE))?.match(this.indexKey(root))
     const conn = await startGlancerWasm({ base: lspBase(), writes, cached: cached ? await cached.arrayBuffer() : undefined }, {

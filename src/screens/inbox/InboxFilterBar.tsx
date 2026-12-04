@@ -12,6 +12,7 @@ import {
   type InboxFilters,
   type ReviewFilter,
   type SortFilter,
+  type GroupBy,
 } from './filters'
 import './InboxFilters.css'
 
@@ -88,6 +89,14 @@ const SORT: { id: SortFilter; label: string }[] = [
   { id: 'reactions', label: 'Reactions' },
 ]
 
+const GROUP: { id: GroupBy; label: string }[] = [
+  { id: 'none', label: 'None' },
+  { id: 'repo', label: 'Repo' },
+  { id: 'status', label: 'Status' },
+  { id: 'label', label: 'Label' },
+  { id: 'author', label: 'Author' },
+]
+
 function label<T extends string>(list: { id: T; label: string }[], id: T) {
   return list.find((o) => o.id === id)?.label ?? id
 }
@@ -103,6 +112,7 @@ export function InboxFilterBar({
 }) {
   const [text, setText] = useState(filters.text)
   const [sheet, setSheet] = useState<'all' | 'repos' | null>(null)
+  const extra = filters.group !== 'none' ? 1 : 0
 
   useEffect(() => {
     if (text === filters.text) return
@@ -120,6 +130,7 @@ export function InboxFilterBar({
     ...(filters.draft !== 'any' ? [{ key: 'd', text: label(DRAFT, filters.draft), clear: () => set({ draft: 'any' }) }] : []),
     ...(filters.checks !== 'any' ? [{ key: 'c', text: `Checks ${label(CHECKS, filters.checks).toLowerCase()}`, clear: () => set({ checks: 'any' }) }] : []),
     ...(filters.review !== 'any' ? [{ key: 'v', text: `Review ${label(REVIEW, filters.review).toLowerCase()}`, clear: () => set({ review: 'any' }) }] : []),
+    ...(filters.group !== 'none' ? [{ key: 'g', text: `By ${label(GROUP, filters.group).toLowerCase()}`, clear: () => set({ group: 'none' }) }] : []),
     ...(filters.sort !== 'updated' ? [{ key: 's', text: `By ${label(SORT, filters.sort).toLowerCase()}`, clear: () => set({ sort: 'updated' }) }] : []),
   ]
 
@@ -157,9 +168,9 @@ export function InboxFilterBar({
           <Icon name="repo" size={17} />
           {filters.repos.length > 0 && <span className="ifl-count">{filters.repos.length}</span>}
         </button>
-        <button type="button" className={`ifl-btn${count - filters.repos.length > 0 ? ' is-on' : ''}`} onClick={() => setSheet('all')} aria-label="Filters">
+        <button type="button" className={`ifl-btn${count + extra - filters.repos.length > 0 ? ' is-on' : ''}`} onClick={() => setSheet('all')} aria-label="Filters">
           <Icon name="filter" size={18} />
-          {count - filters.repos.length > 0 && <span className="ifl-count">{count - filters.repos.length}</span>}
+          {count + extra - filters.repos.length > 0 && <span className="ifl-count">{count + extra - filters.repos.length}</span>}
         </button>
       </div>
       {chips.length > 0 && (
@@ -180,6 +191,10 @@ export function InboxFilterBar({
       <RepoSheet open={sheet === 'repos'} onClose={() => setSheet(null)} selected={filters.repos} onChange={(repos) => set({ repos })} inbox={inbox} />
       <BottomSheet open={sheet === 'all'} onClose={() => setSheet(null)} title="Filters">
         <div className="ifl-sheet">
+          <section>
+            <h3>Group by</h3>
+            <Segmented value={filters.group} options={GROUP} onChange={(group) => set({ group })} />
+          </section>
           <section>
             <h3>Status</h3>
             <Segmented value={filters.draft} options={DRAFT} onChange={(draft) => set({ draft })} />
@@ -221,7 +236,7 @@ export function InboxFilterBar({
             <Segmented value={filters.sort} options={SORT} onChange={(sort) => set({ sort })} />
           </section>
           <div className="ifl-sheet-actions">
-            <button type="button" className="btn" onClick={() => onChange({ ...DEFAULT_FILTERS, text: filters.text, repos: filters.repos })}>
+            <button type="button" className="btn" onClick={() => onChange({ ...DEFAULT_FILTERS, text: filters.text, repos: filters.repos, group: filters.group })}>
               Reset
             </button>
             <button type="button" className="btn btn-primary" onClick={() => setSheet(null)}>

@@ -1,6 +1,7 @@
 import type { FullPull } from '../../api/pull'
 import type { PrRef } from '../../api/types'
 import { Avatar } from '../../components/Avatar'
+import { Icon } from '../../components/Icon'
 import { LabelChip } from '../../components/LabelChip'
 import { relativeTime } from '../../lib/time'
 import { ChecksCard } from './ChecksCard'
@@ -17,7 +18,7 @@ function headLabel(pr: FullPull) {
   return pr.head.ref
 }
 
-export function OverviewTab({ prRef, pr, onMerge }: { prRef: PrRef; pr: FullPull; onMerge: () => void }) {
+export function OverviewTab({ prRef, pr, onMerge, onLabels }: { prRef: PrRef; pr: FullPull; onMerge: () => void; onLabels: () => void }) {
   const verb = pr.merged ? 'merged' : 'wants to merge'
   return (
     <div className="overview">
@@ -43,13 +44,15 @@ export function OverviewTab({ prRef, pr, onMerge }: { prRef: PrRef; pr: FullPull
           </span>
         </p>
         <p className="ov-opened muted">Opened {relativeTime(pr.created_at)} · updated {relativeTime(pr.updated_at)}</p>
-        {pr.labels.length > 0 && (
-          <div className="ov-labels">
-            {pr.labels.map((l) => (
-              <LabelChip key={l.name} name={l.name} color={l.color} />
-            ))}
-          </div>
-        )}
+        <div className="ov-labels">
+          {pr.labels.map((l) => (
+            <LabelChip key={l.name} name={l.name} color={l.color} />
+          ))}
+          <button type="button" className="ov-label-edit" onClick={onLabels}>
+            <Icon name={pr.labels.length ? 'edit' : 'plus'} size={13} strokeWidth={2.2} />
+            {pr.labels.length ? 'Edit' : 'Add label'}
+          </button>
+        </div>
       </header>
 
       <Description body={pr.body} />

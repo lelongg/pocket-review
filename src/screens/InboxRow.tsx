@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import type { InboxPull } from '../api/inbox'
 import { Avatar } from '../components/Avatar'
@@ -21,13 +22,15 @@ function ReviewPill({ p }: { p: InboxPull }) {
   return null
 }
 
-export function InboxRow({ pull }: { pull: InboxPull }) {
+export function InboxRow({ pull, depth = 0 }: { pull: InboxPull; depth?: number }) {
   const [owner, repo] = pull.repository.nameWithOwner.split('/')
   const st = stateIcon(pull)
   const ci = pull.commits.nodes[0]?.commit.statusCheckRollup
   const labels = pull.labels?.nodes ?? []
   return (
-    <Link to={`/${owner}/${repo}/pull/${pull.number}`} className={`inbox-row${pull.isDraft ? ' is-draft' : ''}`}>
+    <Link to={`/${owner}/${repo}/pull/${pull.number}`} className={`inbox-row${pull.isDraft ? ' is-draft' : ''}${depth ? ' is-stacked' : ''}`}
+      style={depth ? ({ '--depth': depth } as CSSProperties) : undefined}
+    >
       <span className={`inbox-state ${st.cls}`} title={st.label}>
         <Icon name={st.icon} size={16} />
       </span>

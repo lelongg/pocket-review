@@ -13,6 +13,7 @@ import { FilesTab } from './files/FilesTab'
 import { ActionBar } from './pull/ActionBar'
 import { ActivityTab } from './pull/ActivityTab'
 import { MergeSheet } from './pull/MergeSheet'
+import { LabelsSheet } from './pull/LabelsSheet'
 import { MoreSheet } from './pull/MoreSheet'
 import { OverviewSkeleton, OverviewTab } from './pull/OverviewTab'
 import './PullScreen.css'
@@ -50,6 +51,7 @@ export function PullScreen() {
   const [reviewOpen, setReviewOpen] = useState(false)
   const [mergeOpen, setMergeOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [labelsOpen, setLabelsOpen] = useState(false)
   const short = useMediaQuery(SHORT_LANDSCAPE)
   const headHidden = useHideOnScroll(short, headerHeight)
 
@@ -118,7 +120,7 @@ export function PullScreen() {
       ) : (
         <>
           <div className="pull-content">
-            {tab === 'overview' && <OverviewTab prRef={prRef} pr={pr} onMerge={() => setMergeOpen(true)} />}
+            {tab === 'overview' && <OverviewTab prRef={prRef} pr={pr} onMerge={() => setMergeOpen(true)} onLabels={() => setLabelsOpen(true)} />}
             {tab === 'files' && <FilesTab prRef={prRef} pr={pr} />}
             {tab === 'activity' && <ActivityTab prRef={prRef} pr={pr} />}
           </div>
@@ -134,7 +136,17 @@ export function PullScreen() {
           )}
           <SubmitReviewSheet prRef={prRef} pr={pr} open={reviewOpen} onClose={() => setReviewOpen(false)} />
           <MergeSheet prRef={prRef} pr={pr} open={mergeOpen} onClose={() => setMergeOpen(false)} />
-          <MoreSheet prRef={prRef} pr={pr} open={moreOpen} onClose={() => setMoreOpen(false)} />
+          <MoreSheet
+            prRef={prRef}
+            pr={pr}
+            open={moreOpen}
+            onClose={() => setMoreOpen(false)}
+            onLabels={() => {
+              setMoreOpen(false)
+              setLabelsOpen(true)
+            }}
+          />
+          <LabelsSheet prRef={prRef} pr={pr} open={labelsOpen} onClose={() => setLabelsOpen(false)} />
         </>
       )}
     </div>

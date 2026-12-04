@@ -31,6 +31,8 @@ export interface InboxPull {
   isDraft: boolean
   state: 'OPEN' | 'CLOSED' | 'MERGED'
   updatedAt: string
+  baseRefName?: string
+  headRefName?: string
   additions: number
   deletions: number
   totalCommentsCount: number | null
@@ -51,7 +53,7 @@ const FIELDS = `
   issueCount
   nodes {
     ... on PullRequest {
-      id number title url isDraft state updatedAt additions deletions totalCommentsCount reviewDecision
+      id number title url isDraft state updatedAt additions deletions totalCommentsCount reviewDecision baseRefName headRefName
       repository { nameWithOwner }
       author { login avatarUrl }
       labels(first: 4) { nodes { name color } }

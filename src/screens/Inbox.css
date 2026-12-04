@@ -269,3 +269,50 @@
 .open-sheet-actions .btn-primary {
   flex: 1;
 }
+
+.inbox-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border-muted);
+  background: var(--bg-subtle);
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inbox-group-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbox-group-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.inbox-row.is-stacked {
+  position: relative;
+  padding-left: calc(14px + var(--depth) * 18px);
+}
+
+.inbox-row.is-stacked::before {
+  content: '';
+  position: absolute;
+  left: calc(6px + var(--depth) * 18px);
+  top: 0;
+  height: 50%;
+  width: 9px;
+  border-left: 2px solid var(--border);
+  border-bottom: 2px solid var(--border);
+  border-bottom-left-radius: 6px;
+}

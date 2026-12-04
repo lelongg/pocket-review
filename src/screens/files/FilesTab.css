@@ -234,38 +234,16 @@
     padding-bottom: 16px;
   }
 
-  .files-bottombar {
-    left: var(--safe-left);
-    right: var(--safe-right);
-    padding: 6px 10px calc(6px + var(--safe-bottom));
-  }
-
-  .files-bottombar:not(.is-reader) {
-    justify-content: flex-end;
-  }
-
-  .files-bottombar:not(.is-reader) .grow {
-    flex: 0 1 320px;
-  }
-
-  .files-bottombar .btn {
-    min-height: 40px;
-  }
-
-  .files-tab:has(.is-reader) {
+  .files-tab:has(.files-bottombar) {
     --rail-w: 72px;
     padding-right: var(--rail-w);
   }
 
-  .files-tab:has(.is-reader):has(textarea:focus) {
+  .files-tab:has(.files-bottombar):has(textarea:focus) {
     padding-right: 0;
   }
 
-  .files-tab:has(:not(.is-reader).files-bottombar) {
-    padding-bottom: calc(60px + var(--safe-bottom));
-  }
-
-  .files-bottombar.is-reader {
+  .files-bottombar {
     top: var(--files-top);
     left: auto;
     right: 0;
@@ -284,7 +262,7 @@
     transition: top 0.2s ease;
   }
 
-  .is-reader .review-btn {
+  .files-bottombar .review-btn {
     order: 1;
     flex-direction: column;
     gap: 0;
@@ -293,11 +271,20 @@
     font-size: 11px;
   }
 
-  .is-reader .review-btn.compact svg {
+  .files-bottombar .review-btn svg {
     display: block;
   }
 
-  .is-reader .review-count {
+  .files-bottombar .bar-text {
+    display: none;
+  }
+
+  .files-bottombar .rail-icon,
+  .files-bottombar .rail-text {
+    display: inline-flex;
+  }
+
+  .files-bottombar .review-count {
     position: absolute;
     top: 2px;
     right: 2px;
@@ -307,7 +294,7 @@
     line-height: 18px;
   }
 
-  .is-reader .hold-old {
+  .files-bottombar .hold-old {
     order: 2;
     position: relative;
     right: auto;
@@ -319,22 +306,22 @@
     box-shadow: none;
   }
 
-  .is-reader .hold-old.is-held {
+  .files-bottombar .hold-old.is-held {
     transform: none;
   }
 
-  .is-reader .nav-btn {
+  .files-bottombar .nav-btn {
     order: 3;
     width: auto;
     min-height: 38px;
     flex-shrink: 0;
   }
 
-  .is-reader .nav-btn + .nav-btn {
+  .files-bottombar .nav-btn + .nav-btn {
     order: 4;
   }
 
-  .is-reader .viewed-next {
+  .files-bottombar .grow {
     order: 5;
     flex: 0 0 auto;
     flex-direction: column;
@@ -342,15 +329,6 @@
     min-height: 58px;
     padding: 0;
     font-size: 11px;
-  }
-
-  .is-reader .viewed-next .bar-text {
-    display: none;
-  }
-
-  .is-reader .viewed-next .rail-icon,
-  .is-reader .viewed-next .rail-text {
-    display: inline-flex;
   }
 
   .files-notice {
@@ -366,7 +344,7 @@
 }
 
 @media (orientation: landscape) and (max-height: 300px) {
-  .is-reader .nav-btn {
+  .files-bottombar .nav-btn {
     display: none;
   }
 }

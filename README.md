@@ -84,17 +84,17 @@ Tapping a symbol in a TypeScript or JavaScript file runs the real TypeScript lan
 
 ## Precise Rust navigation
 
-Rust files get compiler-grade definitions, references and hover from [Rust Glancer](https://github.com/rust-glancer/rust-glancer), a low-memory Rust language server, running unmodified in the browser under [unkernel](https://github.com/pithings/unkernel) (a Linux kernel compiled to WebAssembly). Nothing has to be added to the reviewed repositories.
+Rust files get compiler-grade definitions, references and hover from [Rust Glancer](https://github.com/rust-glancer/rust-glancer), a low-memory Rust language server, compiled to WebAssembly. Its analysis engine (`rg_project` and `rg_analysis`, the code its language server runs) is built for `wasm32-wasip1` and runs in a dedicated worker over an in-memory WASI filesystem ([browser_wasi_shim](https://github.com/bjorn3/browser_wasi_shim)). Nothing has to be added to the reviewed repositories.
 
-- Needs JSPI: Chrome and Edge 137+ (desktop and Android), Firefox 153+, Safari or any iOS browser on iOS 27+. Elsewhere, and whenever the server is not ready yet or fails, the tree-sitter engine answers.
+- Works in any browser with WebAssembly and `DecompressionStream`, iOS included (no JSPI needed). Whenever the engine is not ready yet or fails, the tree-sitter engine answers.
 - It starts on the first tap in a Rust file of the head revision. That first tap is answered by tree-sitter; later taps are precise once the server is ready. Taps on the base side stay on tree-sitter.
 - `cargo metadata` is rebuilt in the browser from the workspace's `Cargo.toml` files and `Cargo.lock`: workspace members and inherited fields, path dependencies, target-specific dependencies (evaluated for aarch64 Linux) and feature unification. Registry dependencies are downloaded from static.crates.io at their locked version (`.rs`, `.md` and `Cargo.toml` only) and kept in the Cache API. Git dependencies and repositories without `Cargo.lock` are indexed without those dependencies.
 - The standard library is pre-indexed: the app ships a Rust Glancer query cache built on an empty crate (`rust-std-index`), padded to 512 Cargo packages so that std lands at the same package ranks for any project. Only the workspace and its dependencies are indexed in the browser. After the first indexing the project's query cache is saved in the Cache API per repository, so the next pull request of the same repository starts warm.
 - Definitions into std or dependencies open as read-only peeks (`@std/…`, `@crates/…`).
 
-`src/nav/lsp/` is the generic host: one unkernel kernel in a worker (`host.worker.ts`), language servers as guest processes on pipes, read-only bundles mounted over 9p from gzip tarballs, writable in-memory mounts for project files. `startLspServer()` in `src/nav/lsp/index.ts` returns a JSON-RPC connection. The Rust provider is `src/nav/rust/`.
+The Rust provider is `src/nav/rust/`; `src/nav/rust/wasm/` runs the engine and presents it as the JSON-RPC connection a language server gives (definition, references, hover). `src/nav/lsp/` is the generic host for the other language servers (nil, `nu --lsp`): one [unkernel](https://github.com/pithings/unkernel) kernel in a worker (`host.worker.ts`), language servers as guest processes on pipes, read-only bundles mounted over 9p from gzip tarballs. `startLspServer()` in `src/nav/lsp/index.ts` returns a JSON-RPC connection.
 
-Bundles (`lsp-bundles.json`) are release assets of this repository, built by `.github/workflows/lsp-bundles.yml` (Rust Glancer as a static aarch64 musl binary with stand-in `cargo` and `rustc` scripts from `tools/lsp-bundles/`, std sources from the pinned toolchain). `npm run build` downloads them with `scripts/fetch-lsp-bundles.mjs`, splits them into parts under the Worker's 25 MiB asset limit and writes `public/lsp/bundles.json`; a bundle that cannot be downloaded is skipped and precise navigation falls back for it. Bundles are read at build time, so an asset added to the release after a deployment is only served from the next deployment (Cloudflare builds on each push to `main`). `LSP_BUNDLES_DIR` points the script at local files instead.
+Bundles (`lsp-bundles.json`) are release assets of this repository, built by `.github/workflows/lsp-bundles.yml` (Rust Glancer for WebAssembly from `tools/rust-glancer-wasm/`, std sources from the pinned toolchain, nil and nu closures). `npm run build` downloads them with `scripts/fetch-lsp-bundles.mjs`, splits them into parts under the Worker's 25 MiB asset limit and writes `public/lsp/bundles.json`; a bundle that cannot be downloaded is skipped and precise navigation falls back for it. Bundles are read at build time, so an asset added to the release after a deployment is only served from the next deployment (Cloudflare builds on each push to `main`). `LSP_BUNDLES_DIR` points the script at local files instead.
 
 ## Scopes
 
@@ -106,22 +106,33 @@ The file reader asks [difftastic](https://github.com/Wilfred/difftastic) which t
 
 `scripts/difftastic-wasm/build.sh` rebuilds the binary: difftastic 0.72.0 with `wasi.patch` (no jemalloc, no temp dir lookup on WASI), wasi-sdk 25, target `wasm32-wasip1`, a 16 MiB stack, stripped and gzipped.
 
+## Rust Glancer in WebAssembly
+
+`tools/rust-glancer-wasm/build.sh` builds the `rust-glancer-wasm` bundle from the Rust Glancer revision pinned in `.github/workflows/lsp-bundles.yml` (`RUST_GLANCER_REV`), with wasi-sdk 25 for the zstd C code. Upstream is used as is, plus:
+
+- `wasi.patch`: WASI has no `realpath`, so `rg_std::path::canonicalize` normalizes paths lexically there; native OS strings use `std::os::wasi`; macro expansion runs on the calling thread when the target has no threads.
+- `ajika_storage.patch` (the query cache crate): `pread` through seek and read, and no file lock where WASI has none.
+- `crate/`: `rust-glancer-wasm`, a `cdylib` exporting `rg_alloc` and `rg_call`. `rg_call` takes one JSON request (`load` with `cargo metadata`, the `rustc --print cfg` output and the std library path; `definition`, `hover`, `references` at a path and UTF-16 position) and answers in JSON, by calling the same `rg_project` and `rg_analysis` functions as Rust Glancer's language server.
+
+The bundle is rebuilt when `tools/rust-glancer-wasm/` or the revision changes (the hash of both is kept next to it as `rust-glancer-wasm.source`).
+
+Measured on desktop Node with `scripts/rust-glancer-wasm/index.ts`, for `.github/rust-index/fixture` (16 dependencies): 18.9 s and 750 MiB of wasm memory from scratch, 3.9 s and 230 MiB from the std index, 0.7 s and 73 MiB on restart. The same Rust Glancer under unkernel took 73 to 87 s from scratch on desktop. A large workspace (Rust Glancer itself: 34 members, 329 dependencies, 7,000 files) takes 62 s and 1.8 GiB from the std index.
+
 ## Precompiled std index for Rust
 
-Inside the browser, Rust Glancer spends most of its first start (minutes and close to 1 GB of RAM on a phone) indexing the standard library. `.github/workflows/rust-std-index.yml` builds that part once, on an ARM runner with the same `lsp-bundles-v1` binary and std sources as the app, and attaches it to that release as `rust-std-index.tar.gz`. Nothing is needed in the reviewed repositories: the app reuses it for any project and only indexes the project and its dependencies.
+Rust Glancer spends most of a first start indexing the standard library. `.github/workflows/rust-std-index.yml` builds that part once with the released `rust-glancer-wasm` and `rust-std` bundles, through `scripts/rust-glancer-wasm/index.ts` on Node, and attaches it to the release as `rust-std-index-wasm.tar.gz`. Nothing is needed in the reviewed repositories: the app reuses it for any project and only indexes the project and its dependencies.
 
 Rust Glancer keys its cache by package rank and appends the std packages after the Cargo ones, so the index only matches when the package count is the same. The app therefore pads its `cargo metadata` with empty packages up to 512 packages in all, as `.github/rust-index/pad.py` does. A project with more packages gets no std reuse.
 
 ### Contract with the app
 
-| Path in the guest | Content |
+| Path in the engine's filesystem | Content |
 |---|---|
-| `/opt/rust-glancer` | `rust-glancer.tar.gz`: `bin/rust-glancer` (aarch64 musl), `bin/cargo` and `bin/rustc` stand-ins answering from `/rg/meta` |
 | `/sysroot` | `rust-std.tar.gz`: `lib/rustlib/src/rust/library` from rust-src |
 | `/rg/work` | the workspace, always at this path, with `/rg/work/Cargo.toml` as workspace manifest |
-| `/rg/meta/cargo-metadata.json` | `cargo metadata --format-version 1` with guest paths, `target_directory` = `/rg/work/target`, then padded: `pocket-review-pad-NNNN` packages (from `0000`) appended to `packages` and `resolve.nodes` up to 512 packages, each `/rg/pad/<name>/Cargo.toml` with an empty `src/lib.rs` lib target, edition 2021, no dependency |
-| `/rg/meta/rustc-cfg.txt` and `/rg/work/target/rust_glancer/` | `rust-std-index.tar.gz`, extracted into `/rg` before the first start |
+| `/rg/meta/cargo-metadata.json` | `cargo metadata --format-version 1` with these paths, `target_directory` = `/rg/work/target`, then padded: `pocket-review-pad-NNNN` packages (from `0000`) appended to `packages` and `resolve.nodes` up to 512 packages, each `/rg/pad/<name>/Cargo.toml` with an empty `src/lib.rs` lib target, edition 2021, no dependency |
+| `/rg/meta/rustc-cfg.txt` and `/rg/work/target/rust_glancer/` | `rust-std-index-wasm.tar.gz`, extracted into `/rg` before the first start |
 
-Rust Glancer runs as `rust-glancer lsp` with cwd `/rg/work`, `HOME=/tmp` and `/opt/rust-glancer/bin` first in `PATH`. After its first start, the index under `/rg/work/target` also holds the project and dependencies, so persisting that directory gives sub-second restarts.
+After the first indexing, `/rg/work/target` also holds the project and dependencies; the app saves it in the Cache API so the next start of the same repository is a restart.
 
-The workflow fails unless `.github/rust-index/fixture` (16 dependencies) indexes at least twice as fast from the std index as from scratch. Measured on an x86 build of the same Rust Glancer: 4.1 s cold, 1.0 s from the std index, 0.2 s on restart. `.github/rust-index/prepare.py` builds the `/rg` tree from a local checkout with real cargo, for tests.
+The workflow fails unless `.github/rust-index/fixture` indexes at least twice as fast from the std index as from scratch. `.github/rust-index/prepare.py` builds the `/rg` tree from a local checkout with real cargo, for tests.

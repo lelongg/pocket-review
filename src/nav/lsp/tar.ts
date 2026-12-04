@@ -142,20 +142,12 @@ function header(name: string, size: number, type: string, mode: number): Uint8Ar
   return h
 }
 
-export function packTar(fs: MemoryFs, dir: string, prefix: string): Uint8Array {
+export function packFiles(files: Iterable<[string, Uint8Array, number?]>): Uint8Array {
   const parts: Uint8Array[] = []
-  const walk = (path: string, name: string) => {
-    const st = fs.stat(path)
-    if (!st) return
-    if (st.type === 'dir') {
-      for (const child of fs.list(path).sort()) walk(`${path}/${child}`, `${name}/${child}`)
-    } else if (st.type === 'file') {
-      const data = fs.readFile(path)
-      parts.push(header(name, data.length, '0', st.mode ?? 0o644), data)
-      if (data.length % 512) parts.push(new Uint8Array(512 - (data.length % 512)))
-    }
+  for (const [name, data, mode] of files) {
+    parts.push(header(name, data.length, '0', mode ?? 0o644), data)
+    if (data.length % 512) parts.push(new Uint8Array(512 - (data.length % 512)))
   }
-  walk(dir, prefix)
   parts.push(new Uint8Array(1024))
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
   let off = 0
@@ -164,4 +156,17 @@ export function packTar(fs: MemoryFs, dir: string, prefix: string): Uint8Array {
     off += p.length
   }
   return out
+}
+
+export function packTar(fs: MemoryFs, dir: string, prefix: string): Uint8Array {
+  const files: [string, Uint8Array, number][] = []
+  const walk = (path: string, name: string) => {
+    const st = fs.stat(path)
+    if (!st) return
+    if (st.type === 'dir') {
+      for (const child of fs.list(path).sort()) walk(`${path}/${child}`, `${name}/${child}`)
+    } else if (st.type === 'file') files.push([name, fs.readFile(path), st.mode ?? 0o644])
+  }
+  walk(dir, prefix)
+  return packFiles(files)
 }

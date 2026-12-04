@@ -459,3 +459,16 @@ select:focus {
   --done-emphasis: #8957e5;
   --danger-emphasis: #da3633;
 }
+
+.path-tail {
+  direction: rtl;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path-tail > bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+}

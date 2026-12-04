@@ -153,8 +153,6 @@
 .nav-path > .nav-path-dir {
   flex-shrink: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .nav-path-dir {
@@ -405,4 +403,25 @@
   to {
     transform: translateX(340%);
   }
+}
+
+.nav-path-toggle {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nav-path-toggle:active {
+  opacity: 0.6;
+}
+
+.nav-path.is-open {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.nav-path.is-open > .nav-path-dir {
+  display: inline;
+  direction: ltr;
+  white-space: normal;
 }

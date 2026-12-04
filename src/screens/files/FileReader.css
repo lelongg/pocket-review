@@ -3,6 +3,7 @@
   top: var(--files-top);
   z-index: 10;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-height: 56px;
@@ -15,6 +16,48 @@
   flex: 1;
   min-width: 0;
   padding: 0 4px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.reader-name:active {
+  opacity: 0.6;
+}
+
+.reader-fullpath {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 4px 46px;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--accent);
+}
+
+.reader-fullpath .icon-btn {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+}
+
+.reader-fullpath-text {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.reader-fullpath-dir {
+  color: var(--fg-muted);
+  font-weight: 400;
 }
 
 .reader-base {
@@ -53,9 +96,6 @@
 
 .reader-dir {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-family: var(--mono);
   font-size: 11.5px;
 }

@@ -312,7 +312,14 @@ export class GlancerProvider implements NavProvider {
     }
     const ticker = setInterval(showIndexing, 1000)
     const timer = setTimeout(() => markReady(false), READY_TIMEOUT_MS)
+    let lastMessage = ''
     conn.onNotification((method, params) => {
+      if (method === 'window/logMessage' || method === 'window/showMessage') {
+        const m = params as { type?: number; message?: string }
+        if (m?.message) this.log(`message ${m.type} ${m.message.slice(0, 400)}`)
+        if (m?.message && (m.type ?? 4) <= 2) lastMessage = m.message.split('\n')[0].slice(0, 200)
+        return
+      }
       if (method === '$/progress') {
         const v = (params as { value?: { kind?: string; title?: string; message?: string; percentage?: number } })?.value
         if (v?.kind === 'begin') phase = v.message ?? v.title ?? phase
@@ -325,10 +332,25 @@ export class GlancerProvider implements NavProvider {
       if (method !== 'rust-glancer/activeWorkspaceChanged') return
       const state = (params as { state?: string })?.state
       if (!state) return
-      this.log(`workspace ${state} ${Date.now() - t0} ms`)
+      this.log(`workspace ${JSON.stringify(params).slice(0, 400)} ${Date.now() - t0} ms`)
       if (state !== 'ready') {
-        if (/fail|error/i.test(state) && this.current === session) this.status.set('failed', state)
-        else indexingSince ||= Date.now()
+        if (/fail|error/i.test(state)) {
+          clearInterval(ticker)
+          const p = params as Record<string, unknown>
+          const why = ['error', 'message', 'reason', 'detail'].map((k) => p[k]).find((v) => typeof v === 'string' && v) as string | undefined
+          const rest = JSON.stringify(Object.fromEntries(Object.entries(p).filter(([k]) => k !== 'state')))
+          void conn
+            .stderr()
+            .catch(() => '')
+            .then((err) => {
+              const line = err.trim().split('\n').filter((l) => /error|fail|panic/i.test(l)).pop() ?? err.trim().split('\n').pop()
+              if (line) this.log(`stderr tail ${err.slice(-1500)}`)
+              const fallback = rest !== '{}' && rest !== JSON.stringify({ root: '/rg/work' }) ? `${state} ${rest.slice(0, 200)}` : state
+              if (this.current === session) this.status.set('failed', why?.split('\n')[0].slice(0, 200) || lastMessage || line?.slice(0, 240) || fallback)
+            })
+          return
+        }
+        indexingSince ||= Date.now()
         showIndexing()
         return
       }

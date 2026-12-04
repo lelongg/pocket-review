@@ -11,6 +11,16 @@ export const SECTIONS: { id: SectionId; label: string; query: string; badge: boo
 ]
 
 export type CheckState = 'SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED' | null
+export interface CheckRollup {
+  state: CheckState
+  contexts?: {
+    checkRunCount: number
+    checkRunCountsByState: { state: string; count: number }[] | null
+    statusContextCount: number
+    statusContextCountsByState: { state: string; count: number }[] | null
+  }
+}
+
 export type ReviewDecision = 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null
 
 export interface InboxPull {
@@ -28,7 +38,7 @@ export interface InboxPull {
   repository: { nameWithOwner: string }
   author: { login: string; avatarUrl: string } | null
   labels: { nodes: { name: string; color: string }[] } | null
-  commits: { nodes: { commit: { statusCheckRollup: { state: CheckState } | null } }[] }
+  commits: { nodes: { commit: { statusCheckRollup: CheckRollup | null } }[] }
   viewerLatestReview: { state: string } | null
 }
 
@@ -45,7 +55,7 @@ const FIELDS = `
       repository { nameWithOwner }
       author { login avatarUrl }
       labels(first: 4) { nodes { name color } }
-      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+      commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 0) { checkRunCount checkRunCountsByState { state count } statusContextCount statusContextCountsByState { state count } } } } } }
       viewerLatestReview { state }
     }
   }`

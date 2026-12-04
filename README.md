@@ -19,7 +19,7 @@ An installed web app can only claim links to its own origin, so it cannot take o
 
 ## Inbox
 
-The inbox has four tabs (to review, mine, involved, recent) backed by GitHub search. A search field and filters narrow all four at once: repositories (picked from the ones in your inbox and the ones you pushed to most recently, or typed as `owner/name`), author, label, draft or ready, checks failing, running or passing, review state, and sort order. Filters are added to each tab's search query, so counts stay exact; they are remembered between visits, the search text is not.
+The inbox has four tabs (to review, mine, involved, recent) backed by GitHub search. A search field and filters narrow all four at once: repositories (picked from the ones in your inbox and the ones you pushed to most recently, or typed as `owner/name`), author, label, draft or ready, checks failing, running or passing, review state, and sort order. Each row shows the pull request number, a Draft badge, and a ring for its checks (passed, failed and running as coloured arcs, from the commit's check-run and status counts). Filters are added to each tab's search query, so counts stay exact; they are remembered between visits, the search text is not.
 
 ## Landscape
 

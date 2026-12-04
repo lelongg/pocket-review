@@ -7,6 +7,7 @@ import type { ChangedFile, InitParams, WarmMode, LangId, Loc, PeekResult, RefGro
 export interface GlancerDeps {
   host: ProviderHost
   log?(msg: string): void
+  archive?(owner: string, repo: string, sha: string, keep: (path: string) => boolean, onBytes: (n: number) => void): Promise<Map<string, string>>
 }
 
 interface Session {
@@ -30,6 +31,7 @@ const CRATE_CACHE = 'crates'
 const FIRST_WAIT_MS = 1500
 const READY_TIMEOUT_MS = 300000
 const MAX_SOURCES = 4000
+const ARCHIVE_ABOVE = 150
 const BUNDLES = ['rust-glancer', 'rust-std', 'rust-std-index']
 
 export function guestToPath(guest: string, root = ''): string {
@@ -243,15 +245,39 @@ export class GlancerProvider implements NavProvider {
     const side = this.deps.host.side('RIGHT')
     const t0 = Date.now()
     this.status.set('starting')
-    const plan = await planWorkspace({ root, paths, read: (p) => side.source(p).catch(() => null), fetchCrate })
-    if (plan.missing.length) this.log(`unavailable crates: ${plan.missing.join(', ')}`)
     const prefix = root ? root + '/' : ''
-    const sources = paths.filter((p) => p.startsWith(prefix) && (p.endsWith('.rs') || p.endsWith('/Cargo.toml') || p === prefix + 'Cargo.toml') && !/(^|\/)target\//.test(p.slice(prefix.length))).slice(0, MAX_SOURCES)
-    const writes: Record<string, string | Uint8Array> = { ...plan.writes, '/rg/meta/cargo-metadata.json': JSON.stringify(plan.metadata) }
-    await pool(sources, 8, async (p) => {
-      const text = await side.source(p).catch(() => null)
-      if (text !== null) writes[WORK + p.slice(prefix.length)] = text
+    const wanted = (p: string) =>
+      p.startsWith(prefix) && (p.endsWith('.rs') || p.endsWith('/Cargo.toml') || p === prefix + 'Cargo.toml' || p === prefix + 'Cargo.lock') && !/(^|\/)target\//.test(p.slice(prefix.length))
+    const sources = paths.filter((p) => wanted(p) && !p.endsWith('Cargo.lock')).slice(0, MAX_SOURCES)
+    let files: Map<string, string> | null = null
+    if (sources.length > ARCHIVE_ABOVE && this.deps.archive) {
+      this.status.note('starting', 'downloading the repository')
+      files = await this.deps
+        .archive(this.owner, this.repo, this.headSha, wanted, (n) => this.status.note('starting', `downloading the repository, ${(n / 1048576).toFixed(0)} MB`))
+        .catch((e) => {
+          this.log(`archive unavailable: ${e instanceof Error ? e.message : e}`)
+          return null
+        })
+      if (files) this.log(`archive: ${files.size} files in ${Date.now() - t0} ms`)
+    }
+    const read = (p: string) => (files?.has(p) ? Promise.resolve(files.get(p)!) : side.source(p).catch(() => null))
+    this.status.note('starting', 'reading the workspace')
+    const plan = await planWorkspace({
+      root,
+      paths,
+      read,
+      fetchCrate,
+      onCrates: (done, total) => this.status.note('starting', `downloading crates ${done}/${total}`),
     })
+    if (plan.missing.length) this.log(`unavailable crates: ${plan.missing.join(', ')}`)
+    const writes: Record<string, string | Uint8Array> = { ...plan.writes, '/rg/meta/cargo-metadata.json': JSON.stringify(plan.metadata) }
+    let loaded = 0
+    await pool(sources, 8, async (p) => {
+      const text = await read(p)
+      if (text !== null) writes[WORK + p.slice(prefix.length)] = text
+      if (++loaded % 20 === 0) this.status.note('starting', `loading sources ${loaded}/${sources.length}`)
+    })
+    this.status.note('starting', 'starting the server')
     this.log(`workspace ready in ${Date.now() - t0} ms: ${sources.length} files, ${Object.keys(plan.writes).length} dependency files`)
     if (this.sessionKey !== key) return null
     const cached = await (await openCache(INDEX_CACHE))?.match(this.indexKey(root))
@@ -275,26 +301,50 @@ export class GlancerProvider implements NavProvider {
     })
     let markReady!: (ok: boolean) => void
     const session: Session = { key, root, conn, ready: new Promise((r) => (markReady = r)), isReady: false, opened: new Set() }
-    const timer = setTimeout(() => {
-      markReady(false)
-      if (this.current === session && !session.isReady) this.status.set('indexing', `over ${READY_TIMEOUT_MS / 60000} min so far`)
-    }, READY_TIMEOUT_MS)
+    let phase = ''
+    let percent: number | undefined
+    let indexingSince = 0
+    const showIndexing = () => {
+      if (this.current !== session || session.isReady || !indexingSince) return
+      const secs = Math.round((Date.now() - indexingSince) / 1000)
+      const elapsed = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
+      this.status.note('indexing', [phase, percent !== undefined ? `${percent}%` : '', elapsed].filter(Boolean).join(', '), percent)
+    }
+    const ticker = setInterval(showIndexing, 1000)
+    const timer = setTimeout(() => markReady(false), READY_TIMEOUT_MS)
     conn.onNotification((method, params) => {
-      const state = method === 'rust-glancer/activeWorkspaceChanged' ? (params as { state?: string })?.state : undefined
-      if (state) this.log(`workspace ${state} ${Date.now() - t0} ms`)
-      if (state && state !== 'ready' && !session.isReady && this.current === session) this.status.set(/fail|error/i.test(state) ? 'failed' : 'indexing', state)
-      if (method === 'rust-glancer/activeWorkspaceChanged' && (params as { state?: string })?.state === 'ready' && !session.isReady) {
-        clearTimeout(timer)
-        session.isReady = true
-        markReady(true)
-        if (this.current === session) this.status.set('ready')
-        this.log(`ready ${Date.now() - t0} ms after start`)
-        setTimeout(() => void this.saveIndex(session), 5000)
-        setTimeout(() => void this.saveIndex(session), 180000)
+      if (method === '$/progress') {
+        const v = (params as { value?: { kind?: string; title?: string; message?: string; percentage?: number } })?.value
+        if (v?.kind === 'begin') phase = v.message ?? v.title ?? phase
+        else if (v?.kind === 'report' && v.message) phase = v.message
+        if (typeof v?.percentage === 'number') percent = Math.round(v.percentage)
+        indexingSince ||= Date.now()
+        showIndexing()
+        return
       }
+      if (method !== 'rust-glancer/activeWorkspaceChanged') return
+      const state = (params as { state?: string })?.state
+      if (!state) return
+      this.log(`workspace ${state} ${Date.now() - t0} ms`)
+      if (state !== 'ready') {
+        if (/fail|error/i.test(state) && this.current === session) this.status.set('failed', state)
+        else indexingSince ||= Date.now()
+        showIndexing()
+        return
+      }
+      if (session.isReady) return
+      clearTimeout(timer)
+      clearInterval(ticker)
+      session.isReady = true
+      markReady(true)
+      if (this.current === session) this.status.set('ready')
+      this.log(`ready ${Date.now() - t0} ms after start`)
+      setTimeout(() => void this.saveIndex(session), 5000)
+      setTimeout(() => void this.saveIndex(session), 180000)
     })
     void conn.exited.then((e) => {
       clearTimeout(timer)
+      clearInterval(ticker)
       markReady(false)
       this.log(`exited ${e.code ?? ''} ${e.stderr.slice(-400)}`)
       if (this.current === session) {
@@ -311,7 +361,7 @@ export class GlancerProvider implements NavProvider {
       rootUri,
       workspaceFolders: [{ uri: rootUri, name: 'work' }],
       capabilities: {
-        window: { workDoneProgress: false },
+        window: { workDoneProgress: true },
         textDocument: { hover: { contentFormat: ['markdown', 'plaintext'] }, definition: { linkSupport: true } },
       },
     })
@@ -321,7 +371,11 @@ export class GlancerProvider implements NavProvider {
       return null
     }
     this.current = session
-    this.status.set(session.isReady ? 'ready' : 'indexing')
+    if (session.isReady) this.status.set('ready')
+    else {
+      indexingSince ||= Date.now()
+      showIndexing()
+    }
     await this.open(session, file).catch(() => undefined)
     return session
   }

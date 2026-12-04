@@ -11,6 +11,7 @@ import typescriptUrl from './grammars/tree-sitter-typescript.wasm?url'
 import type { LangId, WorkerRequest, WorkerResponse } from './protocol.ts'
 import { typescriptProvider } from './ts/provider.ts'
 import { GlancerProvider } from './rust/glancer.ts'
+import { extractTarGz } from './rust/archive.ts'
 import { LspProvider } from './engine/lsp-provider.ts'
 import { lspCached, lspSupported, startLspServer } from './lsp/index.ts'
 
@@ -24,6 +25,12 @@ const GRAMMARS: Record<LangId, string> = {
 }
 
 const API = 'https://api.github.com'
+
+function appUrl(path: string): string {
+  const loc = self.location
+  const i = loc.pathname.lastIndexOf('/assets/')
+  return new URL((i >= 0 ? loc.pathname.slice(0, i + 1) : '/') + path, loc.origin).href
+}
 let token: string | null = null
 let ready: Promise<void> | null = null
 
@@ -67,6 +74,13 @@ engine.use(
   new GlancerProvider({
     host: engine.providerHost(),
     log: (msg) => console.debug(msg),
+    archive: async (owner, repo, sha, keep, onBytes) => {
+      const res = await fetch(appUrl(`api/tarball?repo=${encodeURIComponent(`${owner}/${repo}`)}&sha=${sha}`), {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (!res.ok || !res.body) throw new Error(`repository archive unavailable (HTTP ${res.status})`)
+      return extractTarGz(res.body, keep, onBytes)
+    },
   }),
 )
 

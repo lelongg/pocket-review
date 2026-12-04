@@ -11,6 +11,7 @@ export interface StageProgress {
 export interface StatusReporter {
   set(state: EngineState, detail?: string): void
   progress(p: StageProgress): void
+  note(state: EngineState, detail: string, percent?: number): void
 }
 
 export function statusReporter(host: ProviderHost, id: string, label: string, langs: LangId[]): StatusReporter {
@@ -30,6 +31,11 @@ export function statusReporter(host: ProviderHost, id: string, label: string, la
   }
   return {
     set,
+    note(state, detail, percent) {
+      if (state !== 'download') bytes.clear()
+      last = { id, label, langs, state, detail, ...(percent !== undefined ? { loaded: percent, total: 100 } : {}) }
+      timer ??= setTimeout(flush, 300)
+    },
     progress(p) {
       if (p.stage === 'download') {
         bytes.set(p.name ?? '', { loaded: p.loaded ?? 0, total: p.total ?? 0 })

@@ -1,12 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, posix } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
 
 const CACHE = 'https://cache.nixos.org'
-const PART = 24 * 1024 * 1024
 
 const [name, root, ...extra] = process.argv.slice(2)
 if (!name || !root?.startsWith('/nix/store/')) {
@@ -243,28 +241,5 @@ execFileSync('gzip', ['-9', '-n', '-f', `${tarPath}.tar`])
 execFileSync('mv', [`${tarPath}.tar.gz`, tarPath])
 rmSync(stage, { recursive: true, force: true })
 
-const data = readFileSync(tarPath)
-const parts = []
-if (data.length > PART) {
-  for (let i = 0; i * PART < data.length; i++) {
-    const chunk = data.subarray(i * PART, (i + 1) * PART)
-    const file = `${name}.tar.gz.${String(i).padStart(2, '0')}`
-    writeFileSync(join(outDir, file), chunk)
-    parts.push({ file, size: chunk.length, sha256: createHash('sha256').update(chunk).digest('hex') })
-  }
-  rmSync(tarPath)
-}
-
-const meta = {
-  name,
-  root,
-  cmd: starts.map((s) => `/nix/${s}`),
-  file: parts.length ? null : `${name}.tar.gz`,
-  parts,
-  size: data.length,
-  sha256: createHash('sha256').update(data).digest('hex'),
-  unpacked,
-  storePaths: tops,
-}
-writeFileSync(join(outDir, `${name}.json`), `${JSON.stringify(meta, null, 2)}\n`)
-console.log(JSON.stringify({ name, downloadedMB: +(downloaded / 1e6).toFixed(1), unpackedMB: +(unpacked / 1e6).toFixed(1), bundleMB: +(data.length / 1e6).toFixed(1), files: paths.length, parts: parts.length }))
+const size = readFileSync(tarPath).length
+console.log(JSON.stringify({ name, cmd: starts.map((s) => `/nix/${s}`), downloadedMB: +(downloaded / 1e6).toFixed(1), unpackedMB: +(unpacked / 1e6).toFixed(1), bundleMB: +(size / 1e6).toFixed(1), files: paths.length }))

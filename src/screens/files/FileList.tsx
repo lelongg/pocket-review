@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { PullFile } from '../../api/types'
 import type { ViewedMap } from './api'
-import { ArrowRight, ChatIcon, CloseIcon, SearchIcon, StatusIcon } from './icons'
+import { ArrowRight, ChatIcon, FoldAllIcon, UnfoldAllIcon, CloseIcon, SearchIcon, StatusIcon } from './icons'
 import { Icon } from '../../components/Icon'
 import { buildTree, splitPath, type TreeDir, type TreeFile } from './model'
 import { ReviewButton } from './ReviewButton'
@@ -70,6 +70,20 @@ export function FileList({
       return
     }
   }
+
+  const dirPaths = useMemo(() => {
+    const out: string[] = []
+    const walk = (d: TreeDir) => {
+      for (const c of d.dirs) {
+        out.push(c.path)
+        walk(c)
+      }
+    }
+    walk(tree.root)
+    return out
+  }, [tree])
+  const allCollapsed = dirPaths.length > 0 && dirPaths.every((p) => collapsed.has(p))
+  const toggleAll = () => setCollapsed(allCollapsed ? new Set() : new Set(dirPaths))
 
   const toggleDir = (path: string) =>
     setCollapsed((cur) => {
@@ -187,6 +201,17 @@ export function FileList({
             <Icon name="eye" size={15} />
             {hideViewed ? 'Viewed hidden' : 'Hide viewed'}
           </button>
+          {dirPaths.length > 0 && !q && (
+            <button
+              type="button"
+              className="flist-fold"
+              aria-label={allCollapsed ? 'Expand all folders' : 'Collapse all folders'}
+              title={allCollapsed ? 'Expand all' : 'Collapse all'}
+              onClick={toggleAll}
+            >
+              {allCollapsed ? <UnfoldAllIcon size={16} /> : <FoldAllIcon size={16} />}
+            </button>
+          )}
           <span className="flist-totals">
             <span className="num-add">+{totals.add.toLocaleString()}</span>
             <span className="num-del">−{totals.del.toLocaleString()}</span>

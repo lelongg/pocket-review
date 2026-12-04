@@ -549,7 +549,7 @@ export function DiffView({
                   )
                   return (
                     <Fragment key={seg.change[0].index}>
-                      <div className="dl-change">
+                      <div className={`dl-change${seg.change.some((l) => l.kind === 'del') && seg.change.some((l) => l.kind === 'add') ? ' dl-change-mod' : ''}`}>
                         <div className="dl-side dl-side-old">{seg.change.filter((l) => l.kind === 'del').map(row)}</div>
                         <div className="dl-side dl-side-new">{seg.change.filter((l) => l.kind === 'add').map(row)}</div>
                       </div>

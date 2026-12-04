@@ -158,12 +158,12 @@ export function FileReader({
         <button className="btn nav-btn" aria-label="Next file" disabled={!hasNext} onClick={() => onGo(index + 1)}>
           <ChevronRight size={22} />
         </button>
-        {flip && file.patch && <HoldOldButton />}
         <button className={`btn grow ${isViewed ? '' : 'btn-success'}`} onClick={onViewedNext}>
           {isViewed ? (hasNext ? 'Next file' : 'All files') : hasNext ? 'Viewed & next' : 'Mark viewed'}
         </button>
         <ReviewButton count={pendingCount} onClick={onOpenReview} compact />
       </div>
+      {flip && file.patch && <HoldOldButton />}
     </div>
   )
 }

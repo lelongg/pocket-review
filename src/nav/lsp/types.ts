@@ -26,6 +26,7 @@ export type LspStage = 'download' | 'boot' | 'unpack' | 'start' | 'ready'
 
 export interface LspProgress {
   stage: LspStage
+  name?: string
   loaded?: number
   total?: number
 }

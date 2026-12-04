@@ -1,7 +1,8 @@
 import type { NavProvider, ProviderHost } from '../engine/provider.ts'
-import { lspPack, lspSupported, startLspServer, type LspConnection } from '../lsp/index.ts'
+import { lspCached, lspPack, lspSupported, startLspServer, type LspConnection } from '../lsp/index.ts'
+import { statusReporter, type StatusReporter } from '../engine/status.ts'
 import { planWorkspace } from './cargo.ts'
-import type { ChangedFile, InitParams, LangId, Loc, PeekResult, RefGroup, RefTarget, References, Resolution, Side, SymbolKind, TapRequest } from '../protocol.ts'
+import type { ChangedFile, InitParams, WarmMode, LangId, Loc, PeekResult, RefGroup, RefTarget, References, Resolution, Side, SymbolKind, TapRequest } from '../protocol.ts'
 
 export interface GlancerDeps {
   host: ProviderHost
@@ -29,6 +30,7 @@ const CRATE_CACHE = 'crates'
 const FIRST_WAIT_MS = 1500
 const READY_TIMEOUT_MS = 300000
 const MAX_SOURCES = 4000
+const BUNDLES = ['rust-glancer', 'rust-std', 'rust-std-index']
 
 export function guestToPath(guest: string, root = ''): string {
   if (guest.startsWith(WORK)) return (root ? root + '/' : '') + guest.slice(WORK.length)
@@ -138,9 +140,13 @@ export class GlancerProvider implements NavProvider {
   private current: Session | null = null
   private disabled = new Set<string>()
   private texts = new Map<string, string>()
+  private warmKey = ''
+  private warming = false
+  private status: StatusReporter
 
   constructor(deps: GlancerDeps) {
     this.deps = deps
+    this.status = statusReporter(deps.host, this.id, 'Rust Glancer', ['rust'])
   }
 
   handles(lang: LangId): boolean {
@@ -159,6 +165,28 @@ export class GlancerProvider implements NavProvider {
     this.sessionKey = ''
     this.current = null
     void old?.then((s) => s?.conn.dispose())
+  }
+
+  warm(mode: WarmMode, changed: ChangedFile[]) {
+    const first = changed.find((f) => f.status !== 'removed' && f.filename.endsWith('.rs'))
+    const key = `${this.owner}/${this.repo}@${this.headSha}`
+    if (!first || !this.headSha || this.warming || this.warmKey === key || this.session) return
+    this.warming = true
+    void (async () => {
+      if (!(await lspSupported())) return
+      if (mode === 'cached') {
+        const root = this.rootFor(await this.waitForTree(), first.filename)
+        if (root === null) return
+        const index = await (await openCache(INDEX_CACHE))?.match(this.indexKey(root))
+        if (!index || !(await lspCached(BUNDLES))) return
+      }
+      if (`${this.owner}/${this.repo}@${this.headSha}` !== key || this.session) return
+      this.warmKey = key
+      this.log(`warming for ${first.filename} (${mode})`)
+      await this.ensure(first.filename)
+    })()
+      .catch(() => undefined)
+      .finally(() => (this.warming = false))
   }
 
   private log(msg: string) {
@@ -212,6 +240,7 @@ export class GlancerProvider implements NavProvider {
     }
     const side = this.deps.host.side('RIGHT')
     const t0 = Date.now()
+    this.status.set('starting')
     const plan = await planWorkspace({ root, paths, read: (p) => side.source(p).catch(() => null), fetchCrate })
     if (plan.missing.length) this.log(`unavailable crates: ${plan.missing.join(', ')}`)
     const prefix = root ? root + '/' : ''
@@ -236,7 +265,12 @@ export class GlancerProvider implements NavProvider {
       env: { HOME: '/tmp', PATH: '/opt/rust-glancer/bin:/usr/bin:/bin' },
       archives: [{ mount: '/rg', bundle: 'rust-std-index' }, ...(cached ? [{ mount: '/rg', data: await cached.arrayBuffer() }] : [])],
       writes,
-    }, { onProgress: (pr) => pr.stage !== 'download' && this.log(`${pr.stage} ${Date.now() - t0} ms`) })
+    }, {
+      onProgress: (pr) => {
+        if (this.sessionKey === key) this.status.progress(pr)
+        if (pr.stage !== 'download') this.log(`${pr.stage} ${Date.now() - t0} ms`)
+      },
+    })
     let markReady!: (ok: boolean) => void
     const session: Session = { key, root, conn, ready: new Promise((r) => (markReady = r)), isReady: false, opened: new Set() }
     const timer = setTimeout(() => markReady(false), READY_TIMEOUT_MS)
@@ -246,8 +280,9 @@ export class GlancerProvider implements NavProvider {
         clearTimeout(timer)
         session.isReady = true
         markReady(true)
+        if (this.current === session) this.status.set('ready')
         this.log(`ready ${Date.now() - t0} ms after start`)
-        setTimeout(() => void this.saveIndex(session), 20000)
+        setTimeout(() => void this.saveIndex(session), 5000)
         setTimeout(() => void this.saveIndex(session), 180000)
       }
     })
@@ -259,6 +294,7 @@ export class GlancerProvider implements NavProvider {
         this.current = null
         this.session = null
         this.disabled.add(key)
+        this.status.set('failed')
       }
     })
     const rootUri = guestUri('/rg/work')
@@ -277,6 +313,7 @@ export class GlancerProvider implements NavProvider {
       return null
     }
     this.current = session
+    this.status.set(session.isReady ? 'ready' : 'indexing')
     await this.open(session, file).catch(() => undefined)
     return session
   }
@@ -297,6 +334,7 @@ export class GlancerProvider implements NavProvider {
       this.session = this.start(root, key, paths, file).catch((e) => {
         this.log(`start failed: ${e instanceof Error ? e.message : e}`)
         this.disabled.add(key)
+        if (this.sessionKey === key) this.status.set('failed')
         if (this.sessionKey === key) this.session = null
         return null
       })

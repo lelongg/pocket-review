@@ -12,7 +12,7 @@ import type { LangId, WorkerRequest, WorkerResponse } from './protocol.ts'
 import { typescriptProvider } from './ts/provider.ts'
 import { GlancerProvider } from './rust/glancer.ts'
 import { LspProvider } from './engine/lsp-provider.ts'
-import { lspSupported, startLspServer } from './lsp/index.ts'
+import { lspCached, lspSupported, startLspServer } from './lsp/index.ts'
 
 const GRAMMARS: Record<LangId, string> = {
   typescript: typescriptUrl,
@@ -59,6 +59,7 @@ const engine = new NavEngine({
     return Language.load(GRAMMARS[lang])
   },
   onProgress: (progress) => post({ type: 'progress', progress }),
+  onEngine: (status) => post({ type: 'engine', status }),
 })
 
 engine.use(typescriptProvider(engine.providerHost()))
@@ -69,7 +70,7 @@ engine.use(
   }),
 )
 
-engine.use(new LspProvider(engine.providerHost(), { supported: lspSupported, start: startLspServer }))
+engine.use(new LspProvider(engine.providerHost(), { supported: lspSupported, start: startLspServer, cached: lspCached }))
 
 async function handle(req: WorkerRequest): Promise<unknown> {
   switch (req.type) {

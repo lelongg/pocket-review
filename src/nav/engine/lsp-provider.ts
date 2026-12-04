@@ -1,7 +1,8 @@
-import type { InitParams, LangId, Loc, RefGroup, RefTarget, References, Resolution, Side, SymbolKind, TapRequest } from '../protocol.ts'
+import type { ChangedFile, InitParams, WarmMode, LangId, Loc, RefGroup, RefTarget, References, Resolution, Side, SymbolKind, TapRequest } from '../protocol.ts'
 import type { Analysis } from './core.ts'
 import { dirname, joinPath, langForPath } from './paths.ts'
 import type { NavProvider, ProviderHost } from './provider.ts'
+import { statusReporter, type StageProgress, type StatusReporter } from './status.ts'
 
 export interface LspConnectionLike {
   request(method: string, params: unknown): Promise<unknown>
@@ -24,11 +25,13 @@ export interface LspServerSpecLike {
 
 export interface LspHostLike {
   supported(): Promise<boolean>
-  start(spec: LspServerSpecLike): Promise<LspConnectionLike>
+  start(spec: LspServerSpecLike, opts?: { onProgress?: (p: StageProgress) => void }): Promise<LspConnectionLike>
+  cached?(bundles: string[]): Promise<boolean>
 }
 
 interface ServerDef {
   name: string
+  label: string
   languageId: string
   spec: Omit<LspServerSpecLike, 'id' | 'cwd'>
   defaultKind: SymbolKind
@@ -37,6 +40,7 @@ interface ServerDef {
 export const LSP_SERVERS: Partial<Record<LangId, ServerDef>> = {
   nix: {
     name: 'nil',
+    label: 'nil',
     languageId: 'nix',
     defaultKind: 'variable',
     spec: {
@@ -48,6 +52,7 @@ export const LSP_SERVERS: Partial<Record<LangId, ServerDef>> = {
   },
   nu: {
     name: 'nu',
+    label: 'nu --lsp',
     languageId: 'nushell',
     defaultKind: 'command',
     spec: {
@@ -178,10 +183,40 @@ export class LspProvider implements NavProvider {
   private supported: Promise<boolean> | null = null
   private defsByTarget = new Map<string, Loc[]>()
   private repoKey = ''
+  private warming = new Set<string>()
+  private reporters = new Map<LangId, StatusReporter>()
 
   constructor(host: ProviderHost, lsp: LspHostLike) {
     this.host = host
     this.lsp = lsp
+  }
+
+  private reporter(lang: LangId): StatusReporter {
+    let r = this.reporters.get(lang)
+    if (!r) {
+      r = statusReporter(this.host, `lsp-${lang}`, LSP_SERVERS[lang]!.label, [lang])
+      this.reporters.set(lang, r)
+    }
+    return r
+  }
+
+  warm(mode: WarmMode, changed: ChangedFile[]) {
+    for (const lang of Object.keys(LSP_SERVERS) as LangId[]) {
+      const def = LSP_SERVERS[lang]!
+      const first = changed.find((f) => f.status !== 'removed' && langForPath(f.filename) === lang)
+      const repo = this.repoKey
+      const key = `${repo}:${lang}`
+      if (!first || this.failed.has(lang) || this.warming.has(key) || this.sessions.has(`${lang}:RIGHT`)) continue
+      this.warming.add(key)
+      void (async () => {
+        if (mode === 'cached' && !(await this.lsp.cached?.(def.spec.bundles.map((b) => b.name)))) return
+        if (this.repoKey !== repo || this.sessions.has(`${lang}:RIGHT`)) return
+        const session = await this.session(lang, 'RIGHT')
+        if (session) await this.prepare(session, 'RIGHT', lang, first.filename)
+      })()
+        .catch(() => undefined)
+        .finally(() => this.warming.delete(key))
+    }
   }
 
   init(p: InitParams) {
@@ -224,7 +259,12 @@ export class LspProvider implements NavProvider {
         this.failed.add(lang)
         return null
       }
-      const conn = await this.lsp.start({ ...def.spec, id: `${def.name}-${side}`, cwd: `${WS}/${side}`, files: { [`${side}/.keep`]: '' } })
+      const status = this.reporter(lang)
+      status.set('starting')
+      const conn = await this.lsp.start(
+        { ...def.spec, id: `${def.name}-${side}`, cwd: `${WS}/${side}`, files: { [`${side}/.keep`]: '' } },
+        { onProgress: (p) => status.progress(p) },
+      )
       await conn.request('initialize', {
         processId: null,
         rootUri: rootUri(side),
@@ -235,10 +275,12 @@ export class LspProvider implements NavProvider {
         },
       })
       conn.notify('initialized', {})
+      status.set('ready')
       return { conn, written: new Set(), writing: new Map(), opened: new Set(), allWritten: false }
     } catch (e) {
       console.warn(`[nav] ${def.name} unavailable, using tree-sitter navigation`, e)
       this.failed.add(lang)
+      this.reporter(lang).set('failed')
       return null
     }
   }
@@ -485,9 +527,5 @@ export class LspProvider implements NavProvider {
       console.warn(`[nav] ${LSP_SERVERS[target.lang]!.name} references failed`, e)
       return null
     }
-  }
-
-  warm(lang: LangId, side: Side) {
-    if (this.handles(lang)) void this.session(lang, side)
   }
 }

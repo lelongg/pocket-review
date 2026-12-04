@@ -6,7 +6,10 @@ import type { PullFile } from '../api/types'
 import type { NavClient } from './client'
 import type { CodeTap, NavContext } from './index'
 import { NavSheet, type NavActions, type NavView } from './NavSheet'
-import type { ChangedFile, IndexProgress, Loc, Side, TapRequest } from './protocol'
+import type { ChangedFile, EngineStatus, IndexProgress, Loc, Side, TapRequest, WarmMode } from './protocol'
+import { langForPath } from './engine/paths'
+import { warmMode } from './warmMode'
+import { useCodePrefs } from '../lib/codePrefs'
 import { navigable } from './words'
 import { codeSource, type CodeSource } from '../screens/files/codeSource'
 
@@ -26,6 +29,8 @@ export function useNav(ctx: NavContext) {
   const [open, setOpen] = useState(false)
   const keyRef = useRef(0)
   const [, setSearchParams] = useSearchParams()
+  const { navStart } = useCodePrefs()
+  const modeRef = useRef<WarmMode>('off')
 
   const files = useQuery({
     queryKey: ['pull', prRef.owner, prRef.repo, prRef.number, 'files'],
@@ -54,19 +59,28 @@ export function useNav(ctx: NavContext) {
 
   useEffect(() => {
     let alive = true
+    let started = false
     const start = () =>
-      loadClient().then((c) => {
+      Promise.all([loadClient(), warmMode(navStart)]).then(([c, warm]) => {
         if (!alive) return
-        c.init({ token: getToken(), owner: prRef.owner, repo: prRef.repo, headSha, baseSha, changed: changedRef.current })
+        started = true
+        modeRef.current = warm
+        c.init({ token: getToken(), owner: prRef.owner, repo: prRef.repo, headSha, baseSha, changed: changedRef.current, warm })
         setClient(c)
       })
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }
     if (w.requestIdleCallback) w.requestIdleCallback(start, { timeout: 2500 })
     else setTimeout(start, 600)
+    const connection = (navigator as Navigator & { connection?: EventTarget }).connection
+    const onChange = () => {
+      if (started) void start()
+    }
+    connection?.addEventListener('change', onChange)
     return () => {
       alive = false
+      connection?.removeEventListener('change', onChange)
     }
-  }, [prRef.owner, prRef.repo, headSha, baseSha])
+  }, [prRef.owner, prRef.repo, headSha, baseSha, navStart])
 
   useEffect(() => {
     if (client && changed.length) client.changed(changed)
@@ -75,6 +89,10 @@ export function useNav(ctx: NavContext) {
   const progress = useSyncExternalStore(
     client ? (fn) => client.subscribe(fn) : noProgress,
     () => client?.progress,
+  )
+  const engines = useSyncExternalStore(
+    client ? (fn) => client.subscribe(fn) : noProgress,
+    () => client?.engines,
   )
 
   const update = useCallback((key: number, patch: Partial<NavView>) => {
@@ -96,7 +114,7 @@ export function useNav(ctx: NavContext) {
       loadClient()
         .then(async (c) => {
           if (!client) {
-            c.init({ token: getToken(), owner: prRef.owner, repo: prRef.repo, headSha, baseSha, changed: changedRef.current })
+            c.init({ token: getToken(), owner: prRef.owner, repo: prRef.repo, headSha, baseSha, changed: changedRef.current, warm: modeRef.current })
             setClient(c)
           }
           const res = await c.resolve(tap)
@@ -229,6 +247,17 @@ export function useNav(ctx: NavContext) {
     }
   }, [top, sideProgress, client, runResolve, loadRefs])
 
-  const sheet = open && top ? <NavSheet stack={stack} actions={actions} progress={sideProgress} /> : null
+  const topLang = top ? langForPath(top.kind === 'symbol' ? top.tap.path : top.path) : null
+  const engine: EngineStatus | undefined = topLang ? Object.values(engines ?? {}).find((e) => e.langs.includes(topLang)) : undefined
+
+  const upgraded = useRef(new Set<number>())
+  useEffect(() => {
+    if (!top || top.kind !== 'symbol' || engine?.state !== 'ready' || !top.res || top.res.via === 'lsp') return
+    if (upgraded.current.has(top.key)) return
+    upgraded.current.add(top.key)
+    runResolve(top.key, top.tap)
+  }, [top, engine?.state, runResolve])
+
+  const sheet = open && top ? <NavSheet stack={stack} actions={actions} progress={sideProgress} engine={engine} /> : null
   return { onCodeTap, sheet }
 }

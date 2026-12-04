@@ -13,6 +13,8 @@ import type {
   Resolution,
   Side,
   TapRequest,
+  EngineStatus,
+  WarmMode,
 } from '../protocol.ts'
 import { collectIdents, type Analysis, type Ctx, type Host, type IndexEntry, type LangModule, type Parsed, type Target } from './core.ts'
 import { nix } from './langs/nix.ts'
@@ -45,6 +47,7 @@ export interface EngineDeps {
   store: NavStore
   loadLanguage(lang: LangId): Promise<Language>
   onProgress?(p: IndexProgress): void
+  onEngine?(s: EngineStatus): void
   maxFiles?: number
   concurrency?: number
 }
@@ -91,6 +94,7 @@ export class NavEngine {
   private owner = ''
   private repo = ''
   private changed: ChangedFile[] = []
+  private warmMode: WarmMode = 'off'
   private sides: Record<Side, SideState> = { LEFT: new SideState('LEFT'), RIGHT: new SideState('RIGHT') }
   private bySha = new Map<string, Analysis>()
   private sources = new Map<string, string>()
@@ -116,7 +120,11 @@ export class NavEngine {
   init(p: InitParams) {
     const same = this.owner === p.owner && this.repo === p.repo && this.sides.RIGHT.sha === p.headSha && this.sides.LEFT.sha === p.baseSha
     this.changed = p.changed
-    if (same) return
+    if (p.warm) this.warmMode = p.warm
+    if (same) {
+      this.warmProviders()
+      return
+    }
     this.owner = p.owner
     this.repo = p.repo
     this.sides = { LEFT: new SideState('LEFT'), RIGHT: new SideState('RIGHT') }
@@ -125,10 +133,17 @@ export class NavEngine {
     this.pkgRoots.clear()
     for (const provider of this.providers) provider.init?.(p)
     this.warm('RIGHT')
+    this.warmProviders()
+  }
+
+  private warmProviders() {
+    if (this.warmMode === 'off' || !this.changed.length) return
+    for (const provider of this.providers) provider.warm?.(this.warmMode, this.changed)
   }
 
   setChanged(changed: ChangedFile[]) {
     this.changed = changed
+    this.warmProviders()
     for (const side of ['LEFT', 'RIGHT'] as Side[]) {
       const s = this.sides[side]
       if (s.tree) this.enqueue(s, this.changedPaths(side), true)
@@ -451,6 +466,7 @@ export class NavEngine {
         analysis: (p) => this.analysisFor(side, p),
         parse: (p) => this.parse(side, p),
       }),
+      status: (st) => this.deps.onEngine?.(st),
     }
   }
 

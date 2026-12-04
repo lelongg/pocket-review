@@ -46,6 +46,7 @@ await completeOAuth()
 startNetworkTracking()
 startPersistence(queryClient, getToken())
 startOutbox(queryClient)
+void navigator.storage?.persisted?.().then((done) => done || navigator.storage.persist()).catch(() => undefined)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

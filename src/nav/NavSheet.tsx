@@ -4,7 +4,7 @@ import { Icon } from '../components/Icon'
 import { CodeText, CodeView } from '../screens/files/CodeView'
 import { codeSource, useCodeHtml, type CodeSource } from '../screens/files/codeSource'
 import type { CodeTap } from './index'
-import type { Hover, IndexProgress, LangId, Loc, RefGroup, RefHit, References, Resolution, Side, SymbolKind, TapRequest } from './protocol'
+import type { EngineStatus, Hover, IndexProgress, LangId, Loc, RefGroup, RefHit, References, Resolution, Side, SymbolKind, TapRequest } from './protocol'
 import './NavSheet.css'
 import '../screens/files/syntax/syntax.css'
 
@@ -338,6 +338,30 @@ function ProgressBar({ progress }: { progress?: IndexProgress }) {
   )
 }
 
+function mb(n: number) {
+  return (n / 1048576).toFixed(n < 10485760 ? 1 : 0)
+}
+
+function EngineLine({ engine }: { engine?: EngineStatus }) {
+  if (!engine || engine.state === 'ready') return null
+  if (engine.state === 'failed') return <div className="nav-progress muted">{engine.label} unavailable, answers are approximate</div>
+  const pct = engine.state === 'download' && engine.total ? Math.round(((engine.loaded ?? 0) / engine.total) * 100) : null
+  const text =
+    engine.state === 'download'
+      ? `Downloading ${engine.label}${engine.total ? ` ${mb(engine.loaded ?? 0)}/${mb(engine.total)} MB` : '…'}`
+      : engine.state === 'starting'
+        ? `Starting ${engine.label}…`
+        : `${engine.label} is indexing the project…`
+  return (
+    <div className="nav-progress muted" aria-live="polite">
+      <span>{text}</span>
+      <span className={`nav-progress-bar ${pct === null ? 'is-busy' : ''}`}>
+        <span style={pct === null ? undefined : { width: `${pct}%` }} />
+      </span>
+    </div>
+  )
+}
+
 function Title({ view, depth, actions }: { view: NavView; depth: number; actions: NavActions }) {
   let main: ReactNode
   if (view.kind === 'symbol') {
@@ -374,7 +398,7 @@ function Title({ view, depth, actions }: { view: NavView; depth: number; actions
   )
 }
 
-export function NavSheet({ stack, actions, progress }: { stack: NavView[]; actions: NavActions; progress?: IndexProgress }) {
+export function NavSheet({ stack, actions, progress, engine }: { stack: NavView[]; actions: NavActions; progress?: IndexProgress; engine?: EngineStatus }) {
   const view = stack[stack.length - 1]
   const bodyRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -385,7 +409,10 @@ export function NavSheet({ stack, actions, progress }: { stack: NavView[]; actio
     <BottomSheet open onClose={actions.close} title={<Title view={view} depth={stack.length} actions={actions} />}>
       <div className="nav-body" key={view.key} ref={bodyRef}>
         {view.kind === 'symbol' ? <SymbolBody view={view} actions={actions} /> : <PeekBody view={view} actions={actions} />}
-        <ProgressBar progress={progress} />
+        <div className="nav-status">
+          <EngineLine engine={engine} />
+          <ProgressBar progress={progress} />
+        </div>
       </div>
     </BottomSheet>
   )

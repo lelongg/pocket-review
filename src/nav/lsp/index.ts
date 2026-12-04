@@ -1,3 +1,4 @@
+import { bundlesCached } from './bundles'
 import type { HostEvent, HostRequest, LspConnection, LspExit, LspProgress, LspServerSpec } from './types'
 
 export type { BundleRef, LspConnection, LspExit, LspProgress, LspServerSpec } from './types'
@@ -81,6 +82,10 @@ export function lspBase(): string {
   const i = loc.pathname.lastIndexOf('/assets/')
   const root = i >= 0 ? loc.pathname.slice(0, i + 1) : '/'
   return new URL(root + 'lsp/', loc.origin).href
+}
+
+export function lspCached(names: string[]): Promise<boolean> {
+  return bundlesCached(lspBase(), names)
 }
 
 export function startLspServer(spec: LspServerSpec, opts: { onProgress?: (p: LspProgress) => void } = {}): Promise<LspConnection> {

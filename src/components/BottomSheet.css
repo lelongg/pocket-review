@@ -89,3 +89,34 @@
     transform: translateX(100%);
   }
 }
+
+@media (min-width: 1024px) {
+  .sheet-backdrop {
+    justify-content: flex-end;
+    align-items: stretch;
+    background: rgba(0, 0, 0, 0.22);
+  }
+
+  .sheet {
+    width: clamp(440px, 38vw, 640px);
+    max-width: none;
+    max-height: none;
+    height: 100%;
+    border-radius: 0;
+    border-left: 1px solid var(--border-muted);
+    animation-name: slide-in-right;
+    animation-duration: 0.16s;
+  }
+
+  .sheet-grabber {
+    display: none;
+  }
+
+  .sheet-title {
+    padding-top: 14px;
+  }
+
+  .sheet-body {
+    flex: 1;
+  }
+}

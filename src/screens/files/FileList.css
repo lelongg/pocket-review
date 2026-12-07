@@ -300,3 +300,39 @@
     margin: 6px -10px 0;
   }
 }
+
+.flist.is-sidebar .flist-toolbar {
+  top: 0;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 8px;
+  padding: 10px 10px 0;
+}
+
+.flist.is-sidebar .flist-toolbar .rscope,
+.flist.is-sidebar .flist-search {
+  height: 38px;
+}
+
+.flist.is-sidebar .flist-progress {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  padding-top: 0;
+}
+
+.flist.is-sidebar .flist-bar {
+  margin: 0 -10px;
+}
+
+.flist.is-sidebar .flist-row {
+  min-height: 30px;
+}
+
+.flist-row.is-active,
+.flist-row.is-active:hover {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.flist-row.is-active .flist-base {
+  color: var(--fg);
+}

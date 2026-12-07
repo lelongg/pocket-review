@@ -22,6 +22,7 @@ export function OverviewTab({ prRef, pr, onMerge, onLabels }: { prRef: PrRef; pr
   const verb = pr.merged ? 'merged' : 'wants to merge'
   return (
     <div className="overview">
+      <div className="ov-main">
       <header className="ov-header">
         <h1 className="ov-title">
           {pr.title} <span className="ov-number">#{pr.number}</span>
@@ -56,6 +57,7 @@ export function OverviewTab({ prRef, pr, onMerge, onLabels }: { prRef: PrRef; pr
       </header>
 
       <Description body={pr.body} />
+      </div>
 
       <div className="ov-cards">
         {pr.state === 'open' && <ChecksCard prRef={prRef} pr={pr} />}
@@ -70,6 +72,7 @@ export function OverviewTab({ prRef, pr, onMerge, onLabels }: { prRef: PrRef; pr
 export function OverviewSkeleton() {
   return (
     <div className="overview" aria-hidden="true">
+      <div className="ov-main">
       <div className="ov-header">
         <span className="skeleton" style={{ width: '90%', height: 24 }} />
         <span className="skeleton" style={{ width: '60%', height: 24, marginTop: 8 }} />
@@ -81,6 +84,7 @@ export function OverviewSkeleton() {
         {[100, 94, 97, 60].map((w, i) => (
           <span key={i} className="skeleton" style={{ width: `${w}%`, height: 14, marginTop: 10 }} />
         ))}
+      </div>
       </div>
       <div className="ov-cards">
         {[0, 1].map((i) => (

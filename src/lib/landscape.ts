@@ -38,3 +38,5 @@ export function useHideOnScroll(enabled: boolean, threshold: number) {
   }, [enabled, threshold])
   return enabled && hidden
 }
+
+export const WIDE = '(min-width: 1024px)'

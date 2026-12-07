@@ -358,3 +358,33 @@
   align-items: center;
   gap: 8px;
 }
+
+.inbox-row:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+@media (hover: hover) {
+  .inbox-row:hover {
+    background: var(--bg-subtle);
+  }
+}
+
+@media (min-width: 1024px) {
+  .inbox {
+    max-width: 1180px;
+    margin: 0 auto;
+    border-left: 1px solid var(--border-muted);
+    border-right: 1px solid var(--border-muted);
+    min-height: 100dvh;
+  }
+
+  .inbox-tab {
+    flex: 0 0 auto;
+  }
+
+  .inbox-row {
+    padding: 10px 20px 10px 20px;
+  }
+}

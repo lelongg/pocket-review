@@ -136,3 +136,9 @@ Rust Glancer keys its cache by package rank and appends the std packages after t
 After the first indexing, `/rg/work/target` also holds the project and dependencies; the app saves it in the Cache API so the next start of the same repository is a restart.
 
 The workflow fails unless `.github/rust-index/fixture` indexes at least twice as fast from the std index as from scratch. `.github/rust-index/prepare.py` builds the `/rg` tree from a local checkout with real cargo, for tests.
+
+## Desktop
+
+From 1024 px wide the app uses the room instead of stretching the phone layout. The pull request header holds the title, tabs and actions on one line. The Files tab shows the file tree as a sidebar next to the reader and opens the first unviewed file straight away; the reader's previous, next, Viewed & next and Review buttons sit in its header, and `b` or the list button hides the tree. The Overview puts the description beside the checks, reviewers and commits column, the inbox and the activity are a centered column, and sheets (definition and references, review, merge) open as a panel on the right so the code stays in view. With a mouse, the identifier under the pointer is underlined when a click on it goes to its definition.
+
+Keyboard shortcuts (press `?` for the list): in the inbox `j`/`k` move, `o` or Enter opens, `1`–`9` switch tabs, `/` searches; on a pull request `1`/`2`/`3` switch tabs and `u` goes back; in Files `j`/`k` change file, `n`/`p` jump between changes, `v` marks viewed and moves on, `x` toggles viewed, hold `o` shows the old code, `w` wraps, `r` finishes the review and `/` or `f` filters files.

@@ -17,6 +17,7 @@ import { useDrafts, useInboxViews, type InboxView } from './inbox/views'
 import { ViewSheet } from './inbox/ViewSheet'
 import { TabsSheet } from './inbox/TabsSheet'
 import type { InboxFilters } from './inbox/filters'
+import { useHotkeys } from '../lib/hotkeys'
 import './Inbox.css'
 
 const SECTION_KEY = 'pocket-review.inbox-section'
@@ -155,6 +156,23 @@ export function Inbox() {
   const narrowed = !!filters.text.trim() || activeCount(filters) - (filters.me !== 'any' ? 1 : 0) - (filters.state !== 'all' ? 1 : 0) > 0 || !empty
   const review = shown.find((v) => v.filters.me === 'review' && v.filters.state === 'open')
   usePrefetchPulls(review ? tabs[review.id]?.data?.pulls : undefined)
+
+  const moveRow = (dir: 1 | -1) => {
+    const rows = Array.from(document.querySelectorAll<HTMLAnchorElement>('.inbox-list a.inbox-row'))
+    if (!rows.length) return
+    const at = rows.indexOf(document.activeElement as HTMLAnchorElement)
+    const next = rows[at < 0 ? (dir > 0 ? 0 : rows.length - 1) : Math.min(rows.length - 1, Math.max(0, at + dir))]
+    next.focus({ preventScroll: true })
+    next.scrollIntoView({ block: 'nearest' })
+  }
+  const tabKeys = Object.fromEntries(shown.slice(0, 9).map((v, i) => [String(i + 1), () => select(v.id)]))
+  useHotkeys({
+    j: () => moveRow(1),
+    k: () => moveRow(-1),
+    o: () => (document.activeElement as HTMLElement | null)?.matches('a.inbox-row') && (document.activeElement as HTMLElement).click(),
+    '/': () => document.querySelector<HTMLInputElement>('.inbox input[type="search"]')?.focus(),
+    ...tabKeys,
+  })
 
   return (
     <div className="inbox">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { HistoryIcon } from './icons'
+import { isTypingTarget, sheetIsOpen } from '../../lib/hotkeys'
 
 const ATTR = 'data-diff-old'
 const THUMB_GAIN = 2.5
@@ -35,12 +36,28 @@ export function HoldOldButton() {
       window.scrollBy(0, (last - e.clientY) * gain)
     }
     const forget = (e: globalThis.PointerEvent) => ys.delete(e.pointerId)
+    const keyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'o' || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target) || sheetIsOpen()) return
+      e.preventDefault()
+      if (e.repeat) return
+      show(true)
+      setHeld(true)
+    }
+    const keyUp = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'o') return
+      show(false)
+      setHeld(false)
+    }
+    window.addEventListener('keydown', keyDown)
+    window.addEventListener('keyup', keyUp)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', forget)
     window.addEventListener('pointercancel', forget)
     window.addEventListener('blur', release)
     document.addEventListener('visibilitychange', release)
     return () => {
+      window.removeEventListener('keydown', keyDown)
+      window.removeEventListener('keyup', keyUp)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', forget)
       window.removeEventListener('pointercancel', forget)
@@ -74,6 +91,7 @@ export function HoldOldButton() {
       type="button"
       className={`hold-old${held ? ' is-held' : ''}`}
       aria-label="Hold to show the old code"
+      title="Hold to show the old code (hold o)"
       aria-pressed={held}
       onPointerDown={down}
       onPointerUp={up}

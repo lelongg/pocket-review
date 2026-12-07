@@ -71,10 +71,23 @@ export function wordAt(code: HTMLElement, x: number, y: number, ident: RegExp) {
 
 let flashTimer = 0
 
-function flash(range: Range) {
+function highlights() {
   const css = globalThis.CSS as (typeof CSS & { highlights?: Map<string, unknown> }) | undefined
   const H = (globalThis as { Highlight?: new (...r: Range[]) => unknown }).Highlight
-  if (!css?.highlights || !H) return
+  return css?.highlights && H ? { css: css as typeof css & { highlights: Map<string, unknown> }, H } : null
+}
+
+function setHover(range: Range | null) {
+  const h = highlights()
+  if (!h) return
+  if (range) h.css.highlights.set('code-hover', new h.H(range))
+  else h.css.highlights.delete('code-hover')
+}
+
+function flash(range: Range) {
+  const h = highlights()
+  if (!h) return
+  const { css, H } = h
   css.highlights.set('code-tap', new H(range))
   window.clearTimeout(flashTimer)
   flashTimer = window.setTimeout(() => css.highlights?.delete('code-tap'), 900)
@@ -115,11 +128,41 @@ export function useCodeTap(
       if (!hit) return
       if (cb({ path, side: right ? 'RIGHT' : 'LEFT', line, column: hit.start, word: hit.word })) flash(hit.range)
     }
+    let frame = 0
+    let hovered = ''
+    const clearHover = () => {
+      if (!hovered) return
+      hovered = ''
+      setHover(null)
+      el.classList.remove('is-word-hover')
+    }
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.buttons) return clearHover()
+      const { clientX, clientY, target } = e
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (!cbRef.current) return clearHover()
+        const code = (target as Element | null)?.closest?.<HTMLElement>('.dl-code')
+        const hit = code ? wordAt(code, clientX, clientY, ident) : null
+        if (!hit) return clearHover()
+        const key = `${code!.parentElement?.dataset.i}:${hit.start}`
+        if (key === hovered) return
+        hovered = key
+        setHover(hit.range)
+        el.classList.add('is-word-hover')
+      })
+    }
     el.addEventListener('pointerdown', down, { passive: true })
     el.addEventListener('click', click)
+    el.addEventListener('pointermove', move, { passive: true })
+    el.addEventListener('pointerleave', clearHover)
     return () => {
+      cancelAnimationFrame(frame)
+      clearHover()
       el.removeEventListener('pointerdown', down)
       el.removeEventListener('click', click)
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerleave', clearHover)
     }
   }, [ref, path])
 }

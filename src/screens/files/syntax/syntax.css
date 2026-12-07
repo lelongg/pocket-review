@@ -271,3 +271,15 @@
 ::highlight(code-tap) {
   background-color: color-mix(in srgb, var(--accent) 30%, transparent);
 }
+
+::highlight(code-hover) {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.is-word-hover .dl-code {
+  cursor: pointer;
+}

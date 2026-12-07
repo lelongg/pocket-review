@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
-import { setCodePrefs, useCodePrefs } from '../../lib/codePrefs'
+import { setCodePrefs, SPLIT_QUERY, useCodePrefs } from '../../lib/codePrefs'
+import { useMediaQuery } from '../../lib/landscape'
 
 export function useWrapPref(): [boolean, () => void] {
   const { wrap } = useCodePrefs()
@@ -7,6 +8,13 @@ export function useWrapPref(): [boolean, () => void] {
   return [wrap, toggle]
 }
 
+export function useSplitPref(): boolean {
+  const { layout } = useCodePrefs()
+  const wide = useMediaQuery(SPLIT_QUERY)
+  return layout === 'split' || (layout === 'auto' && wide)
+}
+
 export function useFlipPref(): boolean {
-  return useCodePrefs().flip
+  const split = useSplitPref()
+  return useCodePrefs().flip && !split
 }

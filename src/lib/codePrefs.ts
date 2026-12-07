@@ -6,17 +6,22 @@ export interface CodePrefs {
   tabSize: number
   flip: boolean
   navStart: NavStart
+  layout: DiffLayout
 }
 
 export type NavStart = 'auto' | 'always' | 'tap'
 export const NAV_STARTS: readonly NavStart[] = ['auto', 'always', 'tap']
+
+export type DiffLayout = 'auto' | 'unified' | 'split'
+export const DIFF_LAYOUTS: readonly DiffLayout[] = ['auto', 'unified', 'split']
+export const SPLIT_QUERY = '(min-width: 1200px)'
 
 export const FONT_SIZE_MIN = 9
 export const FONT_SIZE_MAX = 22
 export const FONT_SIZE_STEP = 0.5
 export const TAB_SIZES = [2, 4, 8] as const
 
-export const DEFAULT_CODE_PREFS: CodePrefs = { fontSize: 12.5, wrap: true, tabSize: 4, flip: false, navStart: 'auto' }
+export const DEFAULT_CODE_PREFS: CodePrefs = { fontSize: 12.5, wrap: true, tabSize: 4, flip: false, navStart: 'auto', layout: 'auto' }
 
 const KEYS = {
   fontSize: 'pocket-review.code-font-size',
@@ -24,6 +29,7 @@ const KEYS = {
   tabSize: 'pocket-review.code-tab-size',
   flip: 'pocket-review.diff-flip',
   navStart: 'pocket-review.nav-start',
+  layout: 'pocket-review.diff-layout',
 } as const
 
 function read(key: string): string | null {
@@ -57,6 +63,7 @@ function load(): CodePrefs {
     tabSize: (TAB_SIZES as readonly number[]).includes(tab) ? tab : DEFAULT_CODE_PREFS.tabSize,
     flip: read(KEYS.flip) === '1',
     navStart: (NAV_STARTS as readonly string[]).includes(read(KEYS.navStart) ?? '') ? (read(KEYS.navStart) as NavStart) : DEFAULT_CODE_PREFS.navStart,
+    layout: (DIFF_LAYOUTS as readonly string[]).includes(read(KEYS.layout) ?? '') ? (read(KEYS.layout) as DiffLayout) : DEFAULT_CODE_PREFS.layout,
   }
 }
 
@@ -85,6 +92,7 @@ export function setCodePrefs(patch: Partial<CodePrefs>) {
   }
   if (next.flip !== current.flip) write(KEYS.flip, next.flip ? '1' : '0')
   if (next.navStart !== current.navStart) write(KEYS.navStart, next.navStart === DEFAULT_CODE_PREFS.navStart ? null : next.navStart)
+  if (next.layout !== current.layout) write(KEYS.layout, next.layout === DEFAULT_CODE_PREFS.layout ? null : next.layout)
   current = next
   applyCodePrefs(current)
   listeners.forEach((l) => l())

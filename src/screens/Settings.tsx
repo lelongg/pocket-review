@@ -8,6 +8,8 @@ import { Icon, type IconName } from '../components/Icon'
 import { TopBar } from '../components/TopBar'
 import {
   DEFAULT_CODE_PREFS,
+  DIFF_LAYOUTS,
+  type DiffLayout,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   FONT_SIZE_STEP,
@@ -34,6 +36,14 @@ const THEMES: { id: Theme; label: string; icon: IconName }[] = [
   { id: 'light', label: 'Light', icon: 'sun' },
   { id: 'dark', label: 'Dark', icon: 'moon' },
 ]
+
+const LAYOUT_LABEL: Record<DiffLayout, string> = { auto: 'Auto', unified: 'Unified', split: 'Side by side' }
+
+const LAYOUT_HINT: Record<DiffLayout, string> = {
+  auto: 'Old and new side by side on wide screens (1200 px and more), one column on phones.',
+  unified: 'Always one column, removed lines above added ones.',
+  split: 'Always old on the left and new on the right, even on narrow screens. Long lines wrap.',
+}
 
 const NAV_START_LABEL: Record<NavStart, string> = { auto: 'Auto', always: 'Always', tap: 'On tap' }
 
@@ -84,7 +94,8 @@ function CodeSettings() {
     prefs.wrap === DEFAULT_CODE_PREFS.wrap &&
     prefs.tabSize === DEFAULT_CODE_PREFS.tabSize &&
     prefs.flip === DEFAULT_CODE_PREFS.flip &&
-    prefs.navStart === DEFAULT_CODE_PREFS.navStart
+    prefs.navStart === DEFAULT_CODE_PREFS.navStart &&
+    prefs.layout === DEFAULT_CODE_PREFS.layout
   return (
     <section>
       <div className="settings-heading-row">
@@ -144,10 +155,29 @@ function CodeSettings() {
             onChange={(e) => setCodePrefs({ wrap: e.target.checked })}
           />
         </label>
+        <div className="settings-row settings-row-stack">
+          <span className="settings-row-label">
+            Diff layout
+            <span className="settings-row-hint muted">{LAYOUT_HINT[prefs.layout]}</span>
+          </span>
+          <div className="settings-seg" role="radiogroup" aria-label="Diff layout">
+            {DIFF_LAYOUTS.map((m) => (
+              <button
+                key={m}
+                role="radio"
+                aria-checked={prefs.layout === m}
+                className={`settings-seg-opt ${prefs.layout === m ? 'is-active' : ''}`}
+                onClick={() => setCodePrefs({ layout: m })}
+              >
+                {LAYOUT_LABEL[m]}
+              </button>
+            ))}
+          </div>
+        </div>
         <label className="settings-row">
           <span className="settings-row-label">
             Hold to see old code
-            <span className="settings-row-hint muted">Show only the new version of changed lines. Hold the Old button at the bottom of a file to see what they replaced.</span>
+            <span className="settings-row-hint muted">Show only the new version of changed lines. Hold the Old button at the bottom of a file to see what they replaced. Not used while the diff is side by side.</span>
           </span>
           <input
             type="checkbox"

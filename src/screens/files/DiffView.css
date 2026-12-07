@@ -547,3 +547,31 @@
   content: '−';
   color: var(--danger);
 }
+
+.diff-split .dl-srow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.diff-split .dl-srow > .dl {
+  min-width: 0;
+}
+
+.diff-split .dl-srow > .dl:first-child {
+  border-right: 1px solid var(--border-muted);
+}
+
+.diff-split .dl-srow > .dl:first-child .dl-num > span:last-child,
+.diff-split .dl-srow > .dl:last-child .dl-num > span:first-child {
+  display: none;
+}
+
+.diff-split .dl-num > span {
+  padding-right: 6px;
+}
+
+.diff-split .dl-empty {
+  background:
+    repeating-linear-gradient(135deg, transparent 0 7px, var(--border-muted) 7px 8px),
+    var(--bg-subtle);
+}

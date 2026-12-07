@@ -425,3 +425,14 @@
   direction: ltr;
   white-space: normal;
 }
+
+@media (min-width: 1024px) {
+  .sheet-body:has(> .nav-body) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sheet-body > .nav-body {
+    flex: 1;
+  }
+}

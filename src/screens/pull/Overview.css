@@ -379,3 +379,36 @@ a.ov-list-row:active,
   line-height: 18px;
   cursor: pointer;
 }
+
+@media (min-width: 1024px) {
+  .overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 420px);
+    align-items: start;
+    max-width: 1440px;
+    margin: 0 auto;
+  }
+
+  .ov-main {
+    min-width: 0;
+    padding: 8px 16px 24px;
+  }
+
+  .ov-main > .ov-desc,
+  .ov-main > .ov-no-desc {
+    border-bottom: 0;
+  }
+
+  .ov-main .markdown {
+    max-width: 860px;
+  }
+
+  .ov-cards {
+    position: sticky;
+    top: calc(var(--pull-header-h, 52px) + 8px);
+    max-height: calc(100dvh - var(--pull-header-h, 52px) - 16px);
+    overflow-y: auto;
+    padding: 16px 16px 96px 0;
+    scrollbar-width: thin;
+  }
+}

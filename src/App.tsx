@@ -5,6 +5,7 @@ import { Inbox } from './screens/Inbox'
 import { PullScreen } from './screens/PullScreen'
 import { CheckScreen } from './screens/check/CheckScreen'
 import { Settings } from './screens/Settings'
+import { ShortcutsHelp } from './components/ShortcutsHelp'
 
 export default function App() {
   if (!getToken()) {
@@ -15,6 +16,8 @@ export default function App() {
     )
   }
   return (
+    <>
+    <ShortcutsHelp />
     <Routes>
       <Route path="/" element={<Inbox />} />
       <Route path="/settings" element={<Settings />} />
@@ -22,5 +25,6 @@ export default function App() {
       <Route path="/:owner/:repo/pull/:number/*" element={<PullScreen />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   )
 }

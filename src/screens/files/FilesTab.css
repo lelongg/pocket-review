@@ -348,3 +348,82 @@
     display: none;
   }
 }
+
+.files-split {
+  --side-w: clamp(280px, 24vw, 380px);
+  display: flex;
+  align-items: flex-start;
+}
+
+.files-side {
+  position: sticky;
+  top: var(--files-top);
+  flex: 0 0 var(--side-w);
+  width: var(--side-w);
+  height: calc(100dvh - var(--files-top));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--border-muted);
+  background: var(--bg);
+  scrollbar-width: thin;
+}
+
+.files-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.files-split.has-side .files-bottombar {
+  left: var(--side-w);
+}
+
+.files-split .files-bottombar.is-reader .grow {
+  flex: 0 1 300px;
+  margin-left: auto;
+}
+
+.files-split .files-bottombar .hold-old {
+  position: static;
+  width: auto;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 10px;
+  flex-direction: row;
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.files-split.has-side ~ .files-notice {
+  left: calc(var(--side-w, 320px) + 12px);
+}
+
+.files-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 96px 24px;
+  text-align: center;
+}
+
+.files-done-title {
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.files-done-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+@media (hover: hover) {
+  .flist-row:hover,
+  .flist-dir:hover {
+    background: var(--bg-subtle);
+  }
+}
+
+.files-tab:has(.files-split .reader.has-inline-actions) {
+  padding-bottom: 0;
+}

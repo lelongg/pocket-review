@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { PullFile } from '../../api/types'
 import type { ViewedMap } from './api'
 import { ArrowRight, ChatIcon, FoldAllIcon, UnfoldAllIcon, CloseIcon, SearchIcon, StatusIcon } from './icons'
@@ -29,6 +29,8 @@ export function FileList({
   pendingCount,
   onOpenReview,
   scope,
+  activePath,
+  sidebar,
 }: {
   files: PullFile[]
   viewed: ViewedMap | undefined
@@ -40,7 +42,13 @@ export function FileList({
   pendingCount: number
   onOpenReview: () => void
   scope?: ReactNode
+  activePath?: string
+  sidebar?: boolean
 }) {
+  const activeRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [activePath])
   const viewedCount = files.filter((f) => viewed?.[f.filename] === 'VIEWED').length
   const totals = useMemo(
     () => files.reduce((a, f) => ({ add: a.add + f.additions, del: a.del + f.deletions }), { add: 0, del: 0 }),
@@ -99,7 +107,10 @@ export function FileList({
     return (
       <div
         key={file.filename}
-        className={`flist-row${state === 'VIEWED' ? ' is-viewed' : ''}`}
+        ref={file.filename === activePath ? activeRef : undefined}
+        aria-current={file.filename === activePath ? 'true' : undefined}
+        title={sidebar ? file.filename : undefined}
+        className={`flist-row${state === 'VIEWED' ? ' is-viewed' : ''}${file.filename === activePath ? ' is-active' : ''}`}
         style={{ '--depth': depth } as CSSProperties}
         role="button"
         tabIndex={0}
@@ -172,7 +183,7 @@ export function FileList({
   const pct = files.length ? (viewedCount / files.length) * 100 : 0
 
   return (
-    <div className="flist">
+    <div className={`flist${sidebar ? ' is-sidebar' : ''}`}>
       <div className="flist-toolbar">
         {scope}
         <label className="flist-search">
@@ -239,6 +250,7 @@ export function FileList({
         {tree.root.files.map((f) => fileRow(f, 0))}
       </div>
 
+      {!sidebar && (
       <div className="files-bottombar">
         {files.length > 0 && (
           <button
@@ -253,6 +265,7 @@ export function FileList({
         )}
         <ReviewButton count={pendingCount} onClick={onOpenReview} />
       </div>
+      )}
     </div>
   )
 }

@@ -25,6 +25,8 @@ export function FileReader({
   onGo,
   onViewedNext,
   onList,
+  listLabel,
+  inlineActions,
   wrap,
   onToggleWrap,
   threads,
@@ -45,6 +47,8 @@ export function FileReader({
   onGo: (index: number) => void
   onViewedNext: () => void
   onList: () => void
+  listLabel?: string
+  inlineActions?: boolean
   wrap: boolean
   onToggleWrap: () => void
   threads: Thread[] | undefined
@@ -88,10 +92,30 @@ export function FileReader({
   const viewedLabel = isViewed ? (hasNext ? 'Next file' : 'All files') : hasNext ? 'Viewed & next' : 'Mark viewed'
   const hintFile = hint === 'prev' ? files[index - 1] : hint === 'next' ? files[index + 1] : null
 
+  const actions = (
+    <>
+      <button className="btn nav-btn" aria-label="Previous file" title="Previous file (k)" disabled={!hasPrev} onClick={() => onGo(index - 1)}>
+        <ChevronLeft size={22} />
+      </button>
+      <button className="btn nav-btn" aria-label="Next file" title="Next file (j)" disabled={!hasNext} onClick={() => onGo(index + 1)}>
+        <ChevronRight size={22} />
+      </button>
+      <button className={`btn grow viewed-next ${isViewed ? '' : 'btn-success'}`} aria-label={viewedLabel} title={`${viewedLabel} (v)`} onClick={onViewedNext}>
+        <span className="rail-icon" aria-hidden="true">
+          {isViewed ? <ArrowRight size={22} /> : <CheckIcon size={20} />}
+        </span>
+        <span className="bar-text">{viewedLabel}</span>
+        <span className="rail-text" aria-hidden="true">{isViewed ? (hasNext ? 'Next' : 'Files') : 'Viewed'}</span>
+      </button>
+      <ReviewButton count={pendingCount} onClick={onOpenReview} compact />
+      {flip && file.patch && <HoldOldButton />}
+    </>
+  )
+
   return (
-    <div className="reader">
+    <div className={`reader${inlineActions ? ' has-inline-actions' : ''}`}>
       <div className="reader-head">
-        <button className="icon-btn" aria-label="All files" onClick={onList}>
+        <button className="icon-btn" aria-label={listLabel ?? 'All files'} title={`${listLabel ?? 'All files'} (b)`} onClick={onList}>
           <ListIcon size={22} />
         </button>
         <button
@@ -133,12 +157,13 @@ export function FileReader({
           className={`icon-btn wrap-toggle${wrap ? ' on' : ''}`}
           aria-label="Soft wrap long lines"
           aria-pressed={wrap}
-          title={wrap ? 'Soft wrap: on' : 'Soft wrap: off'}
+          title={wrap ? 'Soft wrap: on (w)' : 'Soft wrap: off (w)'}
           onClick={onToggleWrap}
         >
           {wrap ? <WrapIcon size={20} /> : <NoWrapIcon size={20} />}
         </button>
         )}
+        {inlineActions && <div className="reader-actions">{actions}</div>}
         <ViewedCheckbox state={viewed} onChange={(v) => onSetViewed(file.filename, v)} />
         {pathOpen && (
           <div className="reader-fullpath">
@@ -200,23 +225,11 @@ export function FileReader({
         </div>
       )}
 
-      <div className="files-bottombar is-reader">
-        <button className="btn nav-btn" aria-label="Previous file" disabled={!hasPrev} onClick={() => onGo(index - 1)}>
-          <ChevronLeft size={22} />
-        </button>
-        <button className="btn nav-btn" aria-label="Next file" disabled={!hasNext} onClick={() => onGo(index + 1)}>
-          <ChevronRight size={22} />
-        </button>
-        <button className={`btn grow viewed-next ${isViewed ? '' : 'btn-success'}`} aria-label={viewedLabel} onClick={onViewedNext}>
-          <span className="rail-icon" aria-hidden="true">
-            {isViewed ? <ArrowRight size={22} /> : <CheckIcon size={20} />}
-          </span>
-          <span className="bar-text">{viewedLabel}</span>
-          <span className="rail-text" aria-hidden="true">{isViewed ? (hasNext ? 'Next' : 'Files') : 'Viewed'}</span>
-        </button>
-        <ReviewButton count={pendingCount} onClick={onOpenReview} compact />
-        {flip && file.patch && <HoldOldButton />}
-      </div>
+      {!inlineActions && (
+        <div className="files-bottombar is-reader">
+          {actions}
+        </div>
+      )}
     </div>
   )
 }

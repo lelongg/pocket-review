@@ -12,7 +12,10 @@ import { groupThreads, sortFiles } from './model'
 import { parseLineFocus } from './openAt'
 import { formatRange, parseRange, useRangeFiles, useResolvedSpan, type RangeSpec } from './range'
 import { RangeScope } from './RangeScope'
-import { useWrapPref } from './prefs'
+import { useSidebarPref, useWrapPref } from './prefs'
+import { useMediaQuery, WIDE } from '../../lib/landscape'
+import { useFilesHotkeys } from './hotkeys'
+import { ArrowRight } from './icons'
 import './FilesTab.css'
 
 function headerOffset(el: HTMLElement): number {
@@ -39,6 +42,9 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
   const commentSide = !span ? 'any' : span.head === pr.head.sha ? 'right' : 'none'
   const nav = useCodeNavigation({ prRef, baseSha: viewPr.base.sha, headSha: viewPr.head.sha })
   const [wrap, toggleWrap] = useWrapPref()
+  const wide = useMediaQuery(WIDE)
+  const [sideOpen, toggleSide] = useSidebarPref()
+  const autoOpened = useRef(false)
   const [filter, setFilter] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
   const [direction, setDirection] = useState<'prev' | 'next' | null>(null)
@@ -113,7 +119,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
     (i: number, dir: 'prev' | 'next' | null) => {
       const f = files[i]
       if (!f) return
-      const fromList = index < 0
+      const fromList = index < 0 && !wide
       if (fromList) {
         listScroll.current = window.scrollY
         pushed.current = true
@@ -130,10 +136,11 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         { replace: !fromList },
       )
     },
-    [files, index, setParams],
+    [files, index, setParams, wide],
   )
 
   const toList = useCallback(() => {
+    if (wide && !sideOpen) toggleSide()
     if (pushed.current) {
       pushed.current = false
       navigate(-1)
@@ -147,7 +154,15 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
       },
       { replace: true },
     )
-  }, [navigate, setParams])
+  }, [navigate, setParams, wide, sideOpen, toggleSide])
+
+  const nextUnviewed = files.findIndex((f) => viewed?.[f.filename] !== 'VIEWED')
+
+  useEffect(() => {
+    if (!wide || autoOpened.current || index >= 0 || !files.length || !viewedQ.data) return
+    autoOpened.current = true
+    go(nextUnviewed >= 0 ? nextUnviewed : 0, null)
+  }, [wide, index, files.length, viewedQ.data, nextUnviewed, go])
 
   useLayoutEffect(() => {
     if (index >= 0) scrollToTabTop()
@@ -191,6 +206,36 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
     else toList()
   }
 
+  useFilesHotkeys({
+    enabled: !sheetOpen,
+    reading: index >= 0,
+    onPrev: () => index > 0 && go(index - 1, 'prev'),
+    onNext: () => (index < 0 ? go(nextUnviewed >= 0 ? nextUnviewed : 0, null) : index < files.length - 1 && go(index + 1, 'next')),
+    onViewedNext: () => index >= 0 && viewedNext(),
+    onToggleViewed: () => index >= 0 && setViewed(files[index].filename, viewed?.[files[index].filename] !== 'VIEWED'),
+    onList: () => (wide ? toggleSide() : index >= 0 && toList()),
+    onReview: () => setSheetOpen(true),
+    onWrap: toggleWrap,
+    rootRef,
+  })
+
+  const list = (sidebar: boolean) => (
+    <FileList
+      files={files}
+      viewed={viewed}
+      filter={filter}
+      onFilter={setFilter}
+      onOpen={(i) => go(i, null)}
+      onSetViewed={setViewed}
+      commentCounts={commentCounts}
+      pendingCount={review.comments.length}
+      onOpenReview={() => setSheetOpen(true)}
+      scope={scope}
+      activePath={sidebar && index >= 0 ? files[index].filename : undefined}
+      sidebar={sidebar}
+    />
+  )
+
   let content
   if (filesQ.isPending || spanPending) content = <Spinner label="Loading files…" />
   else if (span && rangeQ.isPending) content = <Spinner label="Comparing commits…" />
@@ -228,8 +273,40 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
       </div>
     )
   else if (!files.length) content = <div className="files-empty muted">No files changed.</div>
-  else if (index >= 0)
+  else if (wide)
     content = (
+      <div className={`files-split${sideOpen ? ' has-side' : ''}`}>
+        {sideOpen && <aside className="files-side">{list(true)}</aside>}
+        <div className="files-main">
+          {index >= 0 ? (
+            reader()
+          ) : (
+            <div className="files-done">
+              <div className="files-done-title">
+                {nextUnviewed >= 0 ? 'Pick a file to start' : 'All files viewed'}
+              </div>
+              <div className="muted">
+                {files.length - files.filter((f) => viewed?.[f.filename] !== 'VIEWED').length} / {files.length} files viewed
+              </div>
+              <div className="files-done-actions">
+                <button className="btn" onClick={() => go(nextUnviewed >= 0 ? nextUnviewed : 0, null)}>
+                  {nextUnviewed >= 0 ? 'Next unviewed' : 'Read again'}
+                  <ArrowRight size={18} />
+                </button>
+                <button className="btn btn-primary" onClick={() => setSheetOpen(true)}>
+                  Finish review
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  else if (index >= 0) content = reader()
+  else content = list(false)
+
+  function reader() {
+    return (
       <FileReader
         prRef={prRef}
         pr={viewPr}
@@ -240,7 +317,9 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         onSetViewed={setViewed}
         onGo={(i) => go(i, i < index ? 'prev' : 'next')}
         onViewedNext={viewedNext}
-        onList={toList}
+        onList={wide ? toggleSide : toList}
+        inlineActions={wide}
+        listLabel={wide ? (sideOpen ? 'Hide file tree' : 'Show file tree') : undefined}
         wrap={wrap}
         onToggleWrap={toggleWrap}
         threads={threadsByPath.get(files[index].filename)}
@@ -252,21 +331,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         commentSide={commentSide}
       />
     )
-  else
-    content = (
-      <FileList
-        files={files}
-        viewed={viewed}
-        filter={filter}
-        onFilter={setFilter}
-        onOpen={(i) => go(i, null)}
-        onSetViewed={setViewed}
-        commentCounts={commentCounts}
-        pendingCount={review.comments.length}
-        onOpenReview={() => setSheetOpen(true)}
-        scope={scope}
-      />
-    )
+  }
 
   return (
     <div ref={rootRef} className="files-tab">

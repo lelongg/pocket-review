@@ -257,3 +257,71 @@
     top: 0;
   }
 }
+
+.reader-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 6px;
+}
+
+.reader-actions .btn {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.reader-actions .nav-btn {
+  width: 36px;
+  padding: 0;
+}
+
+.reader-actions .rail-icon,
+.reader-actions .rail-text {
+  display: none;
+}
+
+.reader-actions .hold-old {
+  position: static;
+  flex-direction: row;
+  width: auto;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.reader-actions .hold-old.is-held {
+  transform: none;
+}
+
+.reader.has-inline-actions .reader-head {
+  min-height: 52px;
+}
+
+.reader.has-inline-actions .reader-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.reader.has-inline-actions .reader-base {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.reader.has-inline-actions .reader-meta {
+  flex: 0 1 auto;
+}
+
+.reader.has-inline-actions .reader-fullpath {
+  margin-left: 46px;
+}
+
+@media (max-width: 1199px) {
+  .reader.has-inline-actions .reader-dir {
+    display: none;
+  }
+}

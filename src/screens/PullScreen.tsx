@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useHotkeys } from '../lib/hotkeys'
 import { GitHubError } from '../api/client'
 import { usePull } from '../api/pull'
 import type { PrRef } from '../api/types'
@@ -61,6 +62,14 @@ export function PullScreen() {
     { id: 'files', label: 'Files', path: `${basePath}/files`, count: pr?.changed_files },
     { id: 'activity', label: 'Activity', path: `${basePath}/activity`, count: pr ? pr.comments + pr.review_comments : undefined },
   ]
+
+  const navigate = useNavigate()
+  useHotkeys(
+    Object.fromEntries([
+      ...tabs.map((t, i) => [String(i + 1), () => tab !== t.id && navigate({ pathname: t.path, search: location.search }, { replace: true })]),
+      ['u', () => navigate('/')],
+    ]),
+  )
 
   const notFound = pull.error instanceof GitHubError && pull.error.status === 404
 

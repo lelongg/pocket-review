@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Markdown } from '../../components/Markdown'
+import { useMediaQuery, WIDE } from '../../lib/landscape'
 
 const MAX = 360
 
@@ -7,11 +8,12 @@ export function Description({ body }: { body: string | null }) {
   const ref = useRef<HTMLDivElement>(null)
   const [long, setLong] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const wide = useMediaQuery(WIDE)
 
   useLayoutEffect(() => {
     const el = ref.current
-    if (el) setLong(el.scrollHeight > MAX + 120)
-  }, [body])
+    if (el) setLong(!wide && el.scrollHeight > MAX + 120)
+  }, [body, wide])
 
   if (!body?.trim()) return <p className="ov-no-desc muted">No description provided.</p>
 

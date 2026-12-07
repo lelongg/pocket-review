@@ -23,6 +23,7 @@ import { useHighlightedLines } from './syntax/client'
 import { syntaxFor } from './syntax/languages'
 import { ThreadCard } from './ThreadCard'
 import { useCodeTap } from './useCodeTap'
+import { useSplitPref } from './prefs'
 import './DiffView.css'
 import './syntax/syntax.css'
 
@@ -267,8 +268,8 @@ export function DiffView({
   prRef,
   pr,
   file,
-  wrap,
-  flip = false,
+  wrap: wrapPref,
+  flip: flipPref = false,
   threads,
   onCodeTap,
   focus,
@@ -291,6 +292,9 @@ export function DiffView({
   commentSide?: 'any' | 'right' | 'none'
 }) {
   const parsed = useMemo(() => parsePatch(file.patch ?? ''), [file.patch])
+  const split = useSplitPref()
+  const wrap = wrapPref || split
+  const flip = flipPref && !split
   const movedLabel = (line: DiffLine): string | undefined => {
     const to = sem?.moved.get(line.index)
     if (to == null) return undefined
@@ -686,7 +690,19 @@ export function DiffView({
     for (let k = from; k < to; k++) {
       const n = gap.newFrom + k
       if (folding.hidden(n)) continue
-      out.push(<ExpandedRow key={`e${n}`} oldNo={gap.oldFrom + k} newNo={n} text={headLines[n - 1] ?? ''} html={headHl?.[n - 1]} fold={markFor(n)} onFold={onFold} />)
+      const row = (fold: FoldMark | undefined) => (
+        <ExpandedRow oldNo={gap.oldFrom + k} newNo={n} text={headLines[n - 1] ?? ''} html={headHl?.[n - 1]} fold={fold} onFold={onFold} />
+      )
+      out.push(
+        split ? (
+          <div key={`e${n}`} className="dl-srow">
+            {row(foldCol ? null : undefined)}
+            {row(markFor(n))}
+          </div>
+        ) : (
+          <Fragment key={`e${n}`}>{row(markFor(n))}</Fragment>
+        ),
+      )
       const stub = foldStub(n)
       if (stub) out.push(<Fragment key={`f${n}`}>{stub}</Fragment>)
     }
@@ -734,9 +750,10 @@ export function DiffView({
     )
   }
 
-  const diffRow = (line: DiffLine) => (
+  const foldSide = primary === 'old' ? 'old' : 'new'
+  const diffRow = (line: DiffLine, half?: 'old' | 'new') => (
     <DiffRow
-      key={line.index}
+      key={half ? `${half}${line.index}` : line.index}
       line={line}
       html={htmlFor(line)}
       marks={sem?.marks.get(line.index)}
@@ -745,16 +762,33 @@ export function DiffView({
       lone={!!sem && line.kind !== 'ctx' && !sem.pair.has(line.index) && !sem.state.has(line.index)}
       selected={line.index >= lo && line.index <= hi}
       onTap={onTap}
-      fold={markFor(primaryLine(line, primary ?? 'new'))}
+      fold={half && half !== foldSide ? (foldCol ? null : undefined) : markFor(primaryLine(line, primary ?? 'new'))}
       onFold={onFold}
     />
   )
+
+  const emptyHalf = (key: string) => <div key={key} className="dl dl-empty" aria-hidden="true" />
+
+  const splitRows = (olds: DiffLine[], news: DiffLine[]) => {
+    const out: ReactNode[] = []
+    for (let k = 0; k < Math.max(olds.length, news.length); k++) {
+      const o = olds[k]
+      const n = news[k]
+      out.push(
+        <div key={(o ?? n).index} className="dl-srow">
+          {o ? diffRow(o, 'old') : emptyHalf('o')}
+          {n ? diffRow(n, 'new') : emptyHalf('n')}
+        </div>,
+      )
+    }
+    return out
+  }
 
   const outdatedCount = fileThreads.outdated.length + orphanDrafts.length
   const truncated = parsed.lines.length > limit
 
   return (
-    <div ref={rootRef} className={`diff code-hl ${wrap ? 'diff-wrap' : 'diff-nowrap'}${flip ? ' diff-flip' : ''}${foldCol ? ' diff-folds' : ''}`} style={{ ['--num-w' as string]: `${Math.max(3, String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length)}ch` }}>
+    <div ref={rootRef} className={`diff code-hl ${wrap ? 'diff-wrap' : 'diff-nowrap'}${flip ? ' diff-flip' : ''}${split ? ' diff-split' : ''}${foldCol ? ' diff-folds' : ''}`} style={{ ['--num-w' as string]: `${Math.max(3, String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length)}ch` }}>
       <div className="diff-scroll">
         <div className="diff-inner">
           {parsed.hunks.map((h, hi2) => {
@@ -762,17 +796,25 @@ export function DiffView({
             return (
               <div key={hi2} className="diff-hunk">
                 {renderGap(gaps[hi2], h)}
-                {segments(h.lines.filter((line) => line.index < limit && !folding.hidden(positions[line.index])), flip).map((seg) => {
+                {segments(h.lines.filter((line) => line.index < limit && !folding.hidden(positions[line.index])), flip || split).map((seg) => {
                   if ('line' in seg) {
                     const line = seg.line
                     return (
                       <Fragment key={line.index}>
-                        {diffRow(line)}
+                        {split ? splitRows([line], [line]) : diffRow(line)}
                         {renderAfter(line)}
                       </Fragment>
                     )
                   }
-                  const row = diffRow
+                  if (split) {
+                    return (
+                      <Fragment key={seg.change[0].index}>
+                        <div className="dl-change">{alignChange(seg.change, sem?.pair).flatMap(([olds, news]) => splitRows(olds, news))}</div>
+                        {seg.change.flatMap(renderAfter)}
+                      </Fragment>
+                    )
+                  }
+                  const row = (line: DiffLine) => diffRow(line)
                   return (
                     <Fragment key={seg.change[0].index}>
                       <div className={`dl-change${seg.change.some((l) => l.kind === 'del') && seg.change.some((l) => l.kind === 'add') ? ' dl-change-mod' : ''}`}>

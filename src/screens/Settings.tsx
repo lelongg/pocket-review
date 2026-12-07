@@ -40,9 +40,9 @@ const THEMES: { id: Theme; label: string; icon: IconName }[] = [
 const LAYOUT_LABEL: Record<DiffLayout, string> = { auto: 'Auto', unified: 'Unified', split: 'Side by side' }
 
 const LAYOUT_HINT: Record<DiffLayout, string> = {
-  auto: 'Old and new side by side on wide screens (1200 px and more), one column on phones.',
+  auto: 'Old and new side by side on wide screens (1200 px and more), one column on phones. Hold to see old code keeps one column.',
   unified: 'Always one column, removed lines above added ones.',
-  split: 'Always old on the left and new on the right, even on narrow screens. Long lines wrap.',
+  split: 'Always old on the left and new on the right, even on narrow screens, unless Hold to see old code is on. Long lines wrap.',
 }
 
 const NAV_START_LABEL: Record<NavStart, string> = { auto: 'Auto', always: 'Always', tap: 'On tap' }
@@ -177,7 +177,7 @@ function CodeSettings() {
         <label className="settings-row">
           <span className="settings-row-label">
             Hold to see old code
-            <span className="settings-row-hint muted">Show only the new version of changed lines. Hold the Old button at the bottom of a file to see what they replaced. Not used while the diff is side by side.</span>
+            <span className="settings-row-hint muted">Show only the new version of changed lines. Hold the Old button at the bottom of a file to see what they replaced. Takes priority over the side-by-side layout.</span>
           </span>
           <input
             type="checkbox"

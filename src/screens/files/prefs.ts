@@ -9,14 +9,13 @@ export function useWrapPref(): [boolean, () => void] {
 }
 
 export function useSplitPref(): boolean {
-  const { layout } = useCodePrefs()
+  const { layout, flip } = useCodePrefs()
   const wide = useMediaQuery(SPLIT_QUERY)
-  return layout === 'split' || (layout === 'auto' && wide)
+  return !flip && (layout === 'split' || (layout === 'auto' && wide))
 }
 
 export function useFlipPref(): boolean {
-  const split = useSplitPref()
-  return useCodePrefs().flip && !split
+  return useCodePrefs().flip
 }
 
 const SIDE_KEY = 'pocket-review.files-sidebar'

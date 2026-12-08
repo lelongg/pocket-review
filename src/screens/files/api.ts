@@ -72,23 +72,47 @@ export function useViewedStates(ref: PrRef) {
   return useQuery(viewedQuery(ref))
 }
 
-const MARK = `mutation($id: ID!, $path: String!) { markFileAsViewed(input: { pullRequestId: $id, path: $path }) { clientMutationId } }`
-const UNMARK = `mutation($id: ID!, $path: String!) { unmarkFileAsViewed(input: { pullRequestId: $id, path: $path }) { clientMutationId } }`
+const BATCH = 50
+
+function markMutation(paths: string[], viewed: boolean) {
+  const op = viewed ? 'markFileAsViewed' : 'unmarkFileAsViewed'
+  const vars = paths.map((_, i) => `$p${i}: String!`).join(', ')
+  const fields = paths.map((_, i) => `m${i}: ${op}(input: { pullRequestId: $id, path: $p${i} }) { clientMutationId }`).join(' ')
+  return `mutation($id: ID!, ${vars}) { ${fields} }`
+}
+
+async function sendViewed(id: string, paths: string[], viewed: boolean) {
+  for (let i = 0; i < paths.length; i += BATCH) {
+    const chunk = paths.slice(i, i + BATCH)
+    const vars: Record<string, unknown> = { id }
+    chunk.forEach((p, j) => (vars[`p${j}`] = p))
+    await graphql(markMutation(chunk, viewed), vars)
+  }
+}
 
 export function useSetViewed(ref: PrRef, pr: PullRequest) {
   const qc = useQueryClient()
   const k = key(ref, 'viewed')
   return useMutation({
-    mutationFn: ({ path, viewed }: { path: string; viewed: boolean }) =>
-      graphql(viewed ? MARK : UNMARK, { id: pr.node_id, path }),
-    onMutate: async ({ path, viewed }) => {
+    mutationFn: ({ paths, viewed }: { paths: string[]; viewed: boolean }) => sendViewed(pr.node_id, paths, viewed),
+    onMutate: async ({ paths, viewed }) => {
       await qc.cancelQueries({ queryKey: k })
       const prev = qc.getQueryData<ViewedMap>(k)
-      qc.setQueryData<ViewedMap>(k, (m) => ({ ...m, [path]: viewed ? 'VIEWED' : 'UNVIEWED' }))
-      return { prev }
+      const state: ViewedState = viewed ? 'VIEWED' : 'UNVIEWED'
+      qc.setQueryData<ViewedMap>(k, (m) => ({ ...m, ...Object.fromEntries(paths.map((p) => [p, state])) }))
+      return { prev, paths }
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.prev) qc.setQueryData(k, ctx.prev)
+      if (!ctx?.prev) return
+      const prev = ctx.prev
+      qc.setQueryData<ViewedMap>(k, (m) => {
+        const next = { ...m }
+        for (const p of ctx.paths) {
+          if (prev[p]) next[p] = prev[p]
+          else delete next[p]
+        }
+        return next
+      })
     },
   })
 }

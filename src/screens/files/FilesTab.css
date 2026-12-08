@@ -152,6 +152,17 @@
   border-color: var(--success);
 }
 
+.viewed-box.mixed .viewed-mark {
+  border-color: var(--success);
+}
+
+.viewed-dash {
+  width: 9px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--success);
+}
+
 .viewed-box.changed .viewed-mark {
   border-color: var(--warning);
   border-style: dashed;

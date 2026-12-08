@@ -575,3 +575,42 @@
     repeating-linear-gradient(135deg, transparent 0 7px, var(--border-muted) 7px 8px),
     var(--bg-subtle);
 }
+
+.diff-whole .dl-add:not(.dl-sel),
+.diff-whole .dl-del:not(.dl-sel) {
+  background: none;
+}
+
+.diff-whole .dl-add:not(.dl-sel) .dl-num,
+.diff-whole .dl-del:not(.dl-sel) .dl-num,
+.diff-whole .dl-add:not(.dl-sel) .dl-fold,
+.diff-whole .dl-del:not(.dl-sel) .dl-fold {
+  background: var(--bg-subtle);
+  color: var(--fg-muted);
+}
+
+.diff-whole .dl-sign {
+  width: 0.6em;
+  color: transparent;
+}
+
+.diff-whole-add .dl-num > span:first-child,
+.diff-whole-del .dl-num > span:last-child {
+  display: none;
+}
+
+.diff-whole-del .dl-num > span:first-child {
+  padding-right: 6px;
+}
+
+.diff-whole-add .dl-num {
+  box-shadow: inset 2px 0 0 var(--success);
+}
+
+.diff-whole-del .dl-num {
+  box-shadow: inset 2px 0 0 var(--danger);
+}
+
+.diff-whole .dl-hunkhdr:not(.dl-hunkhdr-exp) {
+  display: none;
+}

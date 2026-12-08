@@ -292,9 +292,10 @@ export function DiffView({
   commentSide?: 'any' | 'right' | 'none'
 }) {
   const parsed = useMemo(() => parsePatch(file.patch ?? ''), [file.patch])
-  const split = useSplitPref()
+  const whole = file.status === 'added' ? 'add' : file.status === 'removed' ? 'del' : null
+  const split = useSplitPref() && !whole
   const wrap = wrapPref || split
-  const flip = flipPref && !split
+  const flip = flipPref && !split && !whole
   const movedLabel = (line: DiffLine): string | undefined => {
     const to = sem?.moved.get(line.index)
     if (to == null) return undefined
@@ -788,7 +789,7 @@ export function DiffView({
   const truncated = parsed.lines.length > limit
 
   return (
-    <div ref={rootRef} className={`diff code-hl ${wrap ? 'diff-wrap' : 'diff-nowrap'}${flip ? ' diff-flip' : ''}${split ? ' diff-split' : ''}${foldCol ? ' diff-folds' : ''}`} style={{ ['--num-w' as string]: `${Math.max(3, String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length)}ch` }}>
+    <div ref={rootRef} className={`diff code-hl ${wrap ? 'diff-wrap' : 'diff-nowrap'}${flip ? ' diff-flip' : ''}${split ? ' diff-split' : ''}${foldCol ? ' diff-folds' : ''}${whole ? ` diff-whole diff-whole-${whole}` : ''}`} style={{ ['--num-w' as string]: `${Math.max(3, String(Math.max(parsed.maxLineNo, newTotal ?? 0)).length)}ch` }}>
       <div className="diff-scroll">
         <div className="diff-inner">
           {parsed.hunks.map((h, hi2) => {

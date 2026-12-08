@@ -108,7 +108,7 @@ export function FileReader({
         <span className="rail-text" aria-hidden="true">{isViewed ? (hasNext ? 'Next' : 'Files') : 'Viewed'}</span>
       </button>
       <ReviewButton count={pendingCount} onClick={onOpenReview} compact />
-      {flip && file.patch && <HoldOldButton />}
+      {flip && file.patch && file.status !== 'added' && file.status !== 'removed' && <HoldOldButton />}
     </>
   )
 
@@ -183,6 +183,15 @@ export function FileReader({
         {file.previous_filename && file.previous_filename !== file.filename && (
           <div className="reader-renamed">
             Renamed from <span className="mono">{file.previous_filename}</span>
+          </div>
+        )}
+        {(file.status === 'added' || file.status === 'removed') && file.patch && (
+          <div className={`reader-whole reader-whole-${file.status}`}>
+            <StatusIcon status={file.status} size={14} />
+            {file.status === 'added' ? 'New file' : 'Deleted file'}
+            <span className="reader-whole-count">
+              {file.status === 'added' ? file.additions : file.deletions} {(file.status === 'added' ? file.additions : file.deletions) === 1 ? 'line' : 'lines'}
+            </span>
           </div>
         )}
         {file.patch ? (

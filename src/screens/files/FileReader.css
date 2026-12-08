@@ -140,6 +140,22 @@
   }
 }
 
+.reader-whole {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  font-size: 13px;
+  color: var(--fg-muted);
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.reader-whole-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
 .reader-renamed {
   padding: 8px 16px;
   font-size: 13px;

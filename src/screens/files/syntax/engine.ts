@@ -1,6 +1,6 @@
-import { loadGrammar, setConfig } from '@arborium/arborium'
-import hostWasmUrl from '@arborium/arborium/arborium_host_bg.wasm?url'
+import { highlights, loadGrammar, setConfig } from '@arborium/arborium'
 import type { SyntaxLang } from './languages'
+import { spansToHtml, tagTable, type RawSpan } from './render'
 
 let configured = false
 
@@ -11,9 +11,30 @@ function configure() {
     manual: true,
     cdn: 'jsdelivr',
     logger: { debug: () => undefined, warn: console.warn, error: console.error },
-    resolveHostJs: () => import('@arborium/arborium/arborium_host.js'),
-    resolveHostWasm: () => fetch(hostWasmUrl),
   })
+}
+
+const FIRST_WINS = new Set(['nix', 'go', 'hcl', 'starlark', 'kdl', 'graphql', 'typst', 'lean'])
+const MAX_INJECTION_DEPTH = 3
+const tagOf = tagTable(highlights)
+
+interface Grammar {
+  parse(text: string): { spans: RawSpan[]; injections: { start: number; end: number; language: string }[] }
+}
+
+async function collectSpans(lang: string, text: string, offset: number, depth: number, out: RawSpan[]): Promise<boolean> {
+  const grammar = (await loadGrammar(lang)) as Grammar | null
+  if (!grammar) return false
+  const { spans, injections } = grammar.parse(text)
+  const firstWins = FIRST_WINS.has(lang)
+  for (const s of spans) out.push({ ...s, start: s.start + offset, end: s.end + offset, firstWins })
+  if (depth < MAX_INJECTION_DEPTH) {
+    for (const inj of injections) {
+      if (inj.end <= inj.start || inj.end > text.length) continue
+      await collectSpans(inj.language, text.slice(inj.start, inj.end), offset + inj.start, depth + 1, out)
+    }
+  }
+  return true
 }
 
 type Hljs = typeof import('highlight.js/lib/core').default
@@ -56,9 +77,9 @@ async function toHtml(lang: SyntaxLang, text: string): Promise<string | null> {
     return h.highlight(text, { language: lang.id, ignoreIllegals: true }).value
   }
   configure()
-  const grammar = await loadGrammar(lang.id)
-  if (!grammar) return null
-  return grammar.highlight(text)
+  const spans: RawSpan[] = []
+  if (!(await collectSpans(lang.id, text, 0, 0, spans))) return null
+  return spansToHtml(text, spans, tagOf)
 }
 
 export async function highlightLines(lang: SyntaxLang, text: string): Promise<string[] | null> {

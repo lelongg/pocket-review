@@ -37,7 +37,7 @@ export function FileList({
   filter: string
   onFilter: (v: string) => void
   onOpen: (index: number) => void
-  onSetViewed: (path: string, viewed: boolean) => void
+  onSetViewed: (path: string | string[], viewed: boolean) => void
   commentCounts: Map<string, number>
   pendingCount: number
   onOpenReview: () => void
@@ -138,36 +138,45 @@ export function FileList({
     )
   }
 
-  const dirTotals = (d: TreeDir): { total: number; seen: number } => {
-    let total = 0
-    let seen = 0
+  const dirFiles = (d: TreeDir) => {
     const prefix = d.path + '/'
-    for (const f of files) {
-      if (!f.filename.startsWith(prefix)) continue
-      total++
-      if (viewed?.[f.filename] === 'VIEWED') seen++
-    }
-    return { total, seen }
+    return files.filter((f) => f.filename.startsWith(prefix) && (!q || f.filename.toLowerCase().includes(q)))
   }
 
   const dirNode = (d: TreeDir, depth: number): ReactNode => {
     const open = !!q || !collapsed.has(d.path)
-    const { total, seen } = dirTotals(d)
+    const inDir = dirFiles(d)
+    const total = inDir.length
+    const seen = inDir.filter((f) => viewed?.[f.filename] === 'VIEWED').length
+    const done = total > 0 && seen === total
     return (
       <div key={d.path} className="flist-node">
-        <button
-          type="button"
-          className={`flist-dir${seen === total ? ' is-done' : ''}`}
-          style={{ '--depth': depth } as CSSProperties}
-          aria-expanded={open}
-          onClick={() => toggleDir(d.path)}
-        >
-          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={14} />
-          <span className="flist-dir-name">{d.name}</span>
-          <span className="flist-dir-count">
-            {seen}/{total}
-          </span>
-        </button>
+        <div className={`flist-dir-row${done ? ' is-done' : ''}`}>
+          <button
+            type="button"
+            className="flist-dir"
+            style={{ '--depth': depth } as CSSProperties}
+            aria-expanded={open}
+            onClick={() => toggleDir(d.path)}
+          >
+            <Icon name={open ? 'chevronDown' : 'chevronRight'} size={14} />
+            <span className="flist-dir-name">{d.name}</span>
+            <span className="flist-dir-count">
+              {seen}/{total}
+            </span>
+          </button>
+          <ViewedCheckbox
+            state={done ? 'VIEWED' : undefined}
+            mixed={seen > 0 && !done}
+            name={`${d.name}/`}
+            onChange={(v) =>
+              onSetViewed(
+                inDir.filter((f) => (viewed?.[f.filename] === 'VIEWED') !== v).map((f) => f.filename),
+                v,
+              )
+            }
+          />
+        </div>
         {open && (
           <>
             {d.dirs.map((c) => dirNode(c, depth + 1))}

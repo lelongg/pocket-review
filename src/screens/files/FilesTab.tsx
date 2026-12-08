@@ -183,9 +183,9 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
   }, [notice])
 
   const setViewed = useCallback(
-    (path: string, v: boolean) =>
+    (path: string | string[], v: boolean) =>
       mutateViewed(
-        { path, viewed: v },
+        { paths: typeof path === 'string' ? [path] : path, viewed: v },
         { onError: (e) => setNotice(`Couldn't update viewed state: ${e.message}`) },
       ),
     [mutateViewed],

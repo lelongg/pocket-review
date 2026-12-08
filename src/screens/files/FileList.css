@@ -176,11 +176,33 @@
   font-variant-numeric: tabular-nums;
 }
 
-.flist-dir.is-done .flist-dir-name {
+.flist-dir-row {
+  display: flex;
+  align-items: center;
+}
+
+.flist-dir-row .flist-dir {
+  flex: 1;
+  min-width: 0;
+  padding-right: 4px;
+}
+
+.flist-dir-row .viewed-box {
+  width: 48px;
+  height: 30px;
+}
+
+.flist-dir-row .viewed-mark {
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+}
+
+.flist-dir-row.is-done .flist-dir-name {
   color: var(--fg-muted);
 }
 
-.flist-dir.is-done .flist-dir-count {
+.flist-dir-row.is-done .flist-dir-count {
   color: var(--success);
 }
 

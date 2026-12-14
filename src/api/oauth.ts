@@ -1,8 +1,7 @@
 import { setToken } from './client'
 
-const STATE_KEY = 'pocket-review.oauth-state'
+const PENDING_KEY = 'pocket-review.oauth-pending'
 const ERROR_KEY = 'pocket-review.oauth-error'
-const RETURN_KEY = 'pocket-review.oauth-return'
 const ENDPOINT = (import.meta.env.VITE_OAUTH_ENDPOINT as string | undefined) ?? './api/oauth'
 
 function appUrl(): string {
@@ -22,14 +21,23 @@ export async function fetchOAuthClientId(): Promise<string | null> {
 
 export function startOAuth(clientId: string) {
   const state = crypto.randomUUID()
-  sessionStorage.setItem(STATE_KEY, state)
-  sessionStorage.setItem(RETURN_KEY, window.location.hash)
+  localStorage.setItem(PENDING_KEY, JSON.stringify({ state, hash: window.location.hash }))
   const params = new URLSearchParams({
     client_id: clientId,
     scope: 'repo read:org',
     state,
   })
   window.location.assign(`https://github.com/login/oauth/authorize?${params}`)
+}
+
+function takePending(): { state?: string; hash?: string } | null {
+  const raw = localStorage.getItem(PENDING_KEY)
+  localStorage.removeItem(PENDING_KEY)
+  try {
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
 }
 
 export function takeOAuthError(): string | null {
@@ -43,10 +51,9 @@ export async function completeOAuth(): Promise<void> {
   const code = params.get('code')
   const githubError = params.get('error_description') ?? params.get('error')
   if (!code && !githubError) return
-  window.history.replaceState(null, '', appUrl() + (sessionStorage.getItem(RETURN_KEY) || window.location.hash))
-  sessionStorage.removeItem(RETURN_KEY)
-  const expected = sessionStorage.getItem(STATE_KEY)
-  sessionStorage.removeItem(STATE_KEY)
+  const pending = takePending()
+  window.history.replaceState(null, '', appUrl() + (pending?.hash || window.location.hash))
+  const expected = pending?.state
   try {
     if (githubError) throw new Error(githubError)
     if (!expected || params.get('state') !== expected) throw new Error('Sign-in expired, please try again.')

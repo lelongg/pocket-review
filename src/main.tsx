@@ -18,7 +18,6 @@ applyCodePrefs()
 function onError(error: unknown) {
   if (error instanceof GitHubError && error.status === 401) {
     setToken(null)
-    window.location.hash = '#/'
     window.location.reload()
   }
 }

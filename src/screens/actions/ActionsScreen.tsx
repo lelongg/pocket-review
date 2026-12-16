@@ -11,6 +11,7 @@ import { relativeTime } from '../../lib/time'
 import { CheckIcon } from '../pull/CheckIcon'
 import { formatSeconds, jobState, useNow } from '../ci/analysis'
 import { HistoryDots } from '../ci/HistoryDots'
+import { ActionsTabs } from './ActionsTabs'
 import { rememberRepo, useHealth, useRepo, useRunJobs, useRuns, useWorkflows, type RepoRef, type Run, type RunFilters, type Workflow } from './api'
 import { eventLabel, health, queuedSeconds, runSeconds, runState, title } from './health'
 import '../ci/Ci.css'
@@ -246,6 +247,7 @@ export function ActionsScreen() {
           </a>
         }
       >
+        <ActionsTabs repo={repo} active="runs" />
         <div className="ac-filters">
           <label className={`ac-chip ac-select${filters.workflow ? ' is-on' : ''}`}>
             <select value={filters.workflow ?? ''} onChange={(e) => set('workflow', e.target.value || undefined)} aria-label="Workflow">

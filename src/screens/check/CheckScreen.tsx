@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { isActions, rerunFailedJobs, rerunJob, useAnnotations, useCheckRun, useJob, useJobLog, useLogById, type Annotation, type CheckRun, type Job } from '../../api/checks'
 import { pullKey, usePull, type CheckState } from '../../api/pull'
 import type { PrRef } from '../../api/types'
@@ -13,9 +13,10 @@ import { useFiles } from '../files/api'
 import { fileLineParams } from '../files/openAt'
 import { CheckIcon } from '../pull/CheckIcon'
 import '../pull/Overview.css'
-import { causeOf, causeText, formatSeconds, knownLines, lastGreen, usualSeconds, usualStepSeconds, type Cause } from '../ci/analysis'
+import { causeOf, causeText, formatSeconds, knownLines, priorTo, lastGreen, usualSeconds, usualStepSeconds, type Cause } from '../ci/analysis'
 import { ciKey, seconds, useHistory, useWorkflowRun, type HistoryEntry } from '../ci/api'
 import { HistoryDots } from '../ci/HistoryDots'
+import { useRepo } from '../actions/api'
 import '../ci/Ci.css'
 import { LogView, type StepTiming } from './LogView'
 import { parseLog } from './log'
@@ -221,22 +222,25 @@ function Steps({ job, now, usual }: { job: Job; now: number; usual: Map<string, 
 
 export function CheckScreen() {
   const params = useParams()
-  const prRef = useMemo<PrRef>(
-    () => ({ owner: params.owner!, repo: params.repo!, number: Number(params.number) }),
-    [params.owner, params.repo, params.number],
-  )
+  const [search] = useSearchParams()
+  const number = Number(params.number ?? search.get('pr') ?? 0)
+  const prRef = useMemo<PrRef>(() => ({ owner: params.owner!, repo: params.repo!, number }), [params.owner, params.repo, number])
   const id = Number(params.checkId)
   const runQ = useCheckRun(prRef, id)
   const run = runQ.data
   const job = useJob(prRef, run).data
-  const base = `/${prRef.owner}/${prRef.repo}/pull/${prRef.number}`
+  const inPull = params.number !== undefined
+  const repoInfo = useRepo({ owner: prRef.owner, repo: prRef.repo })
+  const back = inPull
+    ? `/${prRef.owner}/${prRef.repo}/pull/${prRef.number}/checks`
+    : `/${prRef.owner}/${prRef.repo}/actions${job ? `/runs/${job.run_id}` : ''}`
   const external = run?.html_url ?? run?.details_url ?? job?.html_url
   return (
     <div className="check-screen">
       <TopBar
-        back={`${base}/checks`}
+        back={back}
         title={run?.name ?? 'Check'}
-        subtitle={`${prRef.owner}/${prRef.repo} #${prRef.number}`}
+        subtitle={inPull ? `${prRef.owner}/${prRef.repo} #${prRef.number}` : `${prRef.owner}/${prRef.repo}${job?.workflow_name ? ` · ${job.workflow_name}` : ''}`}
         actions={
           external && (
             <a className="icon-btn" href={external} target="_blank" rel="noreferrer" aria-label="Open on GitHub">
@@ -245,12 +249,12 @@ export function CheckScreen() {
           )
         }
       />
-      <CheckDetail prRef={prRef} id={id} />
+      <CheckDetail prRef={prRef} id={id} branch={repoInfo.data?.default_branch} />
     </div>
   )
 }
 
-export function CheckDetail({ prRef, id, embedded }: { prRef: PrRef; id: number; embedded?: boolean }) {
+export function CheckDetail({ prRef, id, embedded, branch: fallbackBranch }: { prRef: PrRef; id: number; embedded?: boolean; branch?: string }) {
   const runQ = useCheckRun(prRef, id)
   const run = runQ.data
   const jobQ = useJob(prRef, run)
@@ -259,10 +263,10 @@ export function CheckDetail({ prRef, id, embedded }: { prRef: PrRef; id: number;
   const annQ = useAnnotations(prRef, run)
   const files = useFiles(prRef)
   const pr = usePull(prRef).data
-  const branch = pr?.base.ref
+  const branch = pr?.base.ref ?? fallbackBranch
   const workflow = useWorkflowRun(prRef, job?.run_id).data
   const historyQ = useHistory(prRef, workflow?.workflow_id, branch)
-  const history = job ? historyQ.data?.jobs.get(job.name) : undefined
+  const history = job ? priorTo(historyQ.data?.jobs.get(job.name), job.run_id, workflow?.created_at) : undefined
   const failed = runState(run?.status, run?.conclusion) === 'failure'
   const green = failed ? lastGreen(history) : undefined
   const greenLog = useLogById(prRef, green?.jobId)

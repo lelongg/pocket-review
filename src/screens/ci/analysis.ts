@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react'
 import type { Job } from '../../api/checks'
 import type { CheckState } from '../../api/pull'
 import type { LogLine, LogStep } from '../check/log'
-import type { HistoryEntry } from './api'
+import { seconds, type HistoryEntry } from './api'
 
 export function jobState(status: string | undefined, conclusion: string | null | undefined): CheckState {
   if (status !== 'completed') return 'pending'
@@ -193,4 +194,26 @@ export function locations(text: string, files: string[]): Location[] {
     if (path && line > 0) out.push({ start: m.index, end: m.index + m[0].length, path, line })
   }
   return out
+}
+
+export function useNow(active: boolean) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [active])
+  return now
+}
+
+export const ORDER: Record<CheckState, number> = { failure: 0, pending: 1, success: 2, neutral: 3, skipped: 4 }
+
+export function elapsed(job: { started_at?: string | null; completed_at?: string | null }, now: number): number | null {
+  if (!job.started_at) return null
+  return seconds(job.started_at, job.completed_at ?? new Date(now).toISOString())
+}
+
+export function priorTo(history: HistoryEntry[] | undefined, runId: number | undefined, createdAt: string | undefined): HistoryEntry[] | undefined {
+  if (!history || runId === undefined) return history
+  return history.filter((h) => h.runId !== runId && (!createdAt || h.at <= createdAt))
 }

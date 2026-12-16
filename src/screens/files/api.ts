@@ -14,7 +14,7 @@ export function filesQuery(ref: PrRef) {
 }
 
 export function useFiles(ref: PrRef) {
-  return useQuery(filesQuery(ref))
+  return useQuery({ ...filesQuery(ref), enabled: ref.number > 0 })
 }
 
 export function reviewCommentsQuery(ref: PrRef) {

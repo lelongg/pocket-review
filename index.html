@@ -7,9 +7,19 @@
         var l = location
         var q = new URLSearchParams(l.search)
         var shared = q.has('url') || q.has('text') || q.has('title')
+        var a = l.pathname.match(/^\/([\w.-]+)\/([\w.-]+)\/actions(?:\/runs\/(\d+))?/)
+        if (a) {
+          history.replaceState(null, '', '/#/' + a[1] + '/' + a[2] + '/actions' + (a[3] ? '/runs/' + a[3] : ''))
+          return
+        }
         var m = l.pathname.match(/^\/([\w.-]+)\/([\w.-]+)\/pulls?\/(\d+)(?:\/(files|changes))?/)
         if (!m && shared) {
           var text = [q.get('url'), q.get('text'), q.get('title')].join(' ')
+          var sa = text.match(/github\.com\/([\w.-]+)\/([\w.-]+)\/actions(?:\/runs\/(\d+))?/i)
+          if (sa) {
+            history.replaceState(null, '', '/#/' + sa[1] + '/' + sa[2] + '/actions' + (sa[3] ? '/runs/' + sa[3] : ''))
+            return
+          }
           m = text.match(/github\.com\/([\w.-]+)\/([\w.-]+)\/pulls?\/(\d+)(?:\/(files|changes))?/i)
           if (!m) {
             history.replaceState(null, '', '/#/?open=' + encodeURIComponent(text.trim()))

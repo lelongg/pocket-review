@@ -13,37 +13,20 @@ import { parseLog } from '../check/log'
 import { useFiles } from '../files/api'
 import { fileLineParams } from '../files/openAt'
 import { CheckIcon } from '../pull/CheckIcon'
-import { causeOf, causeText, excerpt, formatSeconds, jobState, knownLines, lastGreen, normalize, usualSeconds, type Location } from './analysis'
-import { ciKey, seconds, useCi, useHistories, type CiRun, type History, type HistoryEntry } from './api'
+import { causeOf, causeText, elapsed, excerpt, formatSeconds, jobState, knownLines, lastGreen, normalize, ORDER, useNow, usualSeconds, type Location } from './analysis'
+import { ciKey, useCi, useHistories, type CiRun, type History, type HistoryEntry } from './api'
 import { HistoryDots } from './HistoryDots'
 import { LogText } from './LogText'
 import './Ci.css'
 
-interface Row {
+export interface Row {
   run: CiRun['run']
   job: Job
   state: CheckState
   history: HistoryEntry[] | undefined
 }
 
-function useNow(active: boolean) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [active])
-  return now
-}
-
-const ORDER: Record<CheckState, number> = { failure: 0, pending: 1, success: 2, neutral: 3, skipped: 4 }
-
-function elapsed(job: Job, now: number): number | null {
-  if (!job.started_at) return null
-  return seconds(job.started_at, job.completed_at ?? new Date(now).toISOString())
-}
-
-function Summary({ rows, now, branch }: { rows: Row[]; now: number; branch: string }) {
+export function Summary({ rows, now, branch }: { rows: Row[]; now: number; branch: string }) {
   const failed = rows.filter((r) => r.state === 'failure')
   const running = rows.filter((r) => r.state === 'pending')
   const state: CheckState = failed.length ? 'failure' : running.length ? 'pending' : rows.length ? 'success' : 'neutral'
@@ -160,7 +143,7 @@ function Excerpt({
   )
 }
 
-function FailureCard({
+export function FailureCard({
   prRef,
   row,
   branch,
@@ -187,7 +170,10 @@ function FailureCard({
     mutationFn: () => rerunFailedJobs(prRef, row.job.run_id),
     onSuccess: () => {
       setSent(true)
-      setTimeout(() => qc.invalidateQueries({ queryKey: ciKey(prRef, row.run.head_sha) }), 3000)
+      setTimeout(() => {
+        qc.invalidateQueries({ queryKey: ciKey(prRef, row.run.head_sha) })
+        qc.invalidateQueries({ queryKey: ['repo', prRef.owner, prRef.repo] })
+      }, 3000)
     },
   })
   return (
@@ -246,7 +232,7 @@ function timeline(rows: Row[], now: number): Map<number, React.ReactNode> {
   return out
 }
 
-function WorkflowCard({
+export function WorkflowCard({
   ci,
   rows,
   history,
@@ -254,6 +240,7 @@ function WorkflowCard({
   now,
   selected,
   open,
+  runHref,
 }: {
   ci: CiRun
   rows: Row[]
@@ -262,6 +249,7 @@ function WorkflowCard({
   now: number
   selected: number | null
   open: (job: Job) => void
+  runHref?: string
 }) {
   const run = ci.run
   const state = jobState(run.status, run.conclusion)
@@ -271,7 +259,13 @@ function WorkflowCard({
       <header className="ci-wf-head">
         <CheckIcon state={state} size={18} />
         <div className="ci-wf-title">
-          <strong>{run.name}</strong>
+          {runHref ? (
+            <Link to={runHref} className="ci-wf-link">
+              <strong>{run.name}</strong>
+            </Link>
+          ) : (
+            <strong>{run.name}</strong>
+          )}
           <span className="muted">
             {[run.event.replace('_', ' '), `#${run.run_number}`, run.run_attempt > 1 && `attempt ${run.run_attempt}`].filter(Boolean).join(' · ')}
           </span>
@@ -445,9 +439,15 @@ export function CiTab({ prRef, pr }: { prRef: PrRef; pr: FullPull }) {
           now={now}
           selected={selected}
           open={open}
+          runHref={`/${prRef.owner}/${prRef.repo}/actions/runs/${g.ci.run.id}`}
         />
       ))}
       {ci.data && <OtherChecks prRef={prRef} pr={pr} jobIds={jobIds} />}
+      <Link className="ci-all-runs" to={`/${prRef.owner}/${prRef.repo}/actions`}>
+        <Icon name="play" size={18} />
+        <span>All workflow runs of {prRef.owner}/{prRef.repo}</span>
+        <Icon name="chevronRight" size={16} className="fg-muted" />
+      </Link>
     </div>
   )
 

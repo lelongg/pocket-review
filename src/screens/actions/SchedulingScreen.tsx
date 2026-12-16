@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Avatar } from '../../components/Avatar'
 import { ErrorBox } from '../../components/ErrorBox'
 import { Icon } from '../../components/Icon'
@@ -12,14 +12,20 @@ import { formatSeconds, jobState, median, useNow } from '../ci/analysis'
 import { ActionsTabs } from './ActionsTabs'
 import { useJobsOf, useRecentRuns, useRepo, useRunners, useWorkflowFiles, useWorkflows, type RepoRef, type Run, type Runner, type Workflow } from './api'
 import { eventLabel, runState, title } from './health'
-import { nextTicks, pools, scheduleDelay, slots, triggers, upstream, waitSummary, type Bar, type Member, type Pool, type Slot, type Spec, type Val } from './scheduling'
+import { callers, isBot, nextTicks, pools, scheduleDelay, slots, triggers, upstream, waitSummary, type Bar, type Member, type Pool, type Slot, type Spec, type Val } from './scheduling'
 import '../ci/Ci.css'
 import './Actions.css'
 
 const GAP = 3
 const PAD = 60_000
 
-const BURSTS = 6
+const BURSTS = 12
+const JOBS_CAP = 100
+const WINDOWS = [
+  { id: '1h', label: 'Last hour', hours: 1 },
+  { id: '24h', label: '24 hours', hours: 24 },
+  { id: '7d', label: '7 days', hours: 24 * 7 },
+] as const
 const MIN_LABEL = 24
 
 interface Axis {
@@ -286,6 +292,11 @@ function Concurrency({ repo, slots: list, specs, now, loading }: { repo: RepoRef
         </p>
       ) : (
         <>
+          {!list.length && (
+            <p className="muted sc-empty">
+              No run of {declared.map((d) => d.workflow.name).join(', ')} in this window, so no group is in use.
+            </p>
+          )}
           <ul className="sc-slots">
             {list.slice(0, 12).map((s) => (
               <SlotCard key={`${s.scope}:${s.group}`} repo={repo} slot={s} now={now} />
@@ -347,9 +358,16 @@ function why(run: Run, spec: Spec | undefined, runs: Run[], repo: RepoRef) {
       break
     }
     default:
-      parts.push(<>{eventLabel(run.event)}</>)
+      parts.push(<>{run.event === 'workflow_dispatch' && isBot(who) ? 'dispatched' : eventLabel(run.event)}</>)
   }
-  if (who && run.event !== 'schedule') parts.push(<> by {who}</>)
+  if (isBot(who) && run.event !== 'workflow_run' && run.event !== 'schedule') {
+    const from = callers(run, runs)
+    const link = (r: Run) => <Link key={r.id} to={`/${repo.owner}/${repo.repo}/actions/runs/${r.id}`}>{r.name} #{r.run_number}</Link>
+    if (from.length === 1) parts.push(<> by workflow {link(from[0])}</>)
+    else if (from.length > 1 && from.length <= 3)
+      parts.push(<> by a workflow, one of {from.map((r, i) => <span key={r.id}>{i ? ', ' : ''}{link(r)}</span>)}</>)
+    else parts.push(<> by another workflow ({who})</>)
+  } else if (who && run.event !== 'schedule') parts.push(<> by {who}</>)
   if (run.run_attempt > 1) parts.push(<> · re-run #{run.run_attempt}{re ? ` by ${re}` : ''}</>)
   return parts
 }
@@ -444,9 +462,13 @@ export function SchedulingScreen() {
   const repo = useMemo<RepoRef>(() => ({ owner: params.owner!, repo: params.repo! }), [params.owner, params.repo])
   const info = useRepo(repo)
   const workflows = useWorkflows(repo)
-  const recent = useRecentRuns(repo)
-  const runs = useMemo(() => (recent.data ?? []).filter((r) => r.conclusion !== 'skipped'), [recent.data])
-  const { jobsOf, loading: jobsLoading } = useJobsOf(repo, runs)
+  const [search, setSearch] = useSearchParams()
+  const win = WINDOWS.find((w) => w.id === search.get('window')) ?? WINDOWS[1]
+  const recent = useRecentRuns(repo, win.hours)
+  const runs = useMemo(() => (recent.data?.runs ?? []).filter((r) => r.conclusion !== 'skipped'), [recent.data])
+  const jobRuns = useMemo(() => runs.slice(0, JOBS_CAP), [runs])
+  const { jobsOf, loading: jobsLoading } = useJobsOf(repo, jobRuns)
+  const truncated = (recent.data?.total ?? 0) > (recent.data?.runs.length ?? 0) || runs.length > JOBS_CAP
   const runners = useRunners(repo)
   const branch = info.data?.default_branch
   const active = useMemo(() => (workflows.data ?? []).filter((w) => w.state === 'active' && !w.path.startsWith('dynamic/')), [workflows.data])
@@ -470,7 +492,7 @@ export function SchedulingScreen() {
   }
   const live = runs.some((r) => r.status !== 'completed')
   const now = useNow(live)
-  const poolList = pools(runs, jobsOf, now)
+  const poolList = pools(jobRuns, jobsOf, now)
   const axis = axisOf(poolList.flatMap((p) => [...p.bars.map((b) => [b.queued, b.end ?? now] as [number, number]), ...p.waiting.map((b) => [b.queued, now] as [number, number])]))
   const slotList = slots(repo, runs, specOf, jobsOf)
   const specs = active.map((w) => ({ workflow: w, spec: branch ? fileOf(w.path, branch) : undefined }))
@@ -491,6 +513,17 @@ export function SchedulingScreen() {
         }
       >
         <ActionsTabs repo={repo} active="scheduling" />
+        <div className="ac-filters">
+          {WINDOWS.map((w) => (
+            <button
+              key={w.id}
+              className={`ac-chip${w.id === win.id ? ' is-on' : ''}`}
+              onClick={() => setSearch((cur) => { const n = new URLSearchParams(cur); n.set('window', w.id); return n }, { replace: true })}
+            >
+              {w.label}
+            </button>
+          ))}
+        </div>
       </TopBar>
       <PullToRefresh onRefresh={() => recent.refetch()}>
         <div className="sc-layout">
@@ -498,9 +531,19 @@ export function SchedulingScreen() {
           <div className="sc-runners">
             <header className="sc-section-head sc-runners-head">
               <h2>Runners</h2>
-              <span className="muted">stats over the last {runs.length} runs · timeline of the last {Math.min(BURSTS, axis.segs.length)} bursts, idle time folded</span>
+              <span className="muted">
+                {runs.length} run{runs.length === 1 ? '' : 's'} in the {win.label.toLowerCase()}
+                {truncated && ` (runner stats on the ${Math.min(runs.length, JOBS_CAP)} most recent)`} · idle time folded
+                {axis.segs.length >= BURSTS && `, last ${BURSTS} bursts shown`}
+              </span>
             </header>
             {(recent.isPending || (jobsLoading && !poolList.length)) && <div className="card sc-pool"><span className="skeleton" style={{ height: 90 }} /></div>}
+            {recent.data && !runs.length && (
+              <p className="card sc-pool muted sc-empty">
+                No workflow run in the {win.label.toLowerCase()}.
+                {win.id !== '7d' && <> Try <Link to={`?window=${win.id === '1h' ? '24h' : '7d'}`} replace>a longer window</Link>.</>}
+              </p>
+            )}
             {(all ? poolList : poolList.slice(0, 4)).map((p) => (
               <PoolCard key={p.key} repo={repo} pool={p} axis={axis} now={now} runners={runners.data} />
             ))}

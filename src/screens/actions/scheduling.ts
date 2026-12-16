@@ -383,3 +383,12 @@ export function upstream(run: Run, spec: Spec | undefined, runs: Run[]): Run | u
     .filter((r) => names.includes(r.name) && r.head_sha === run.head_sha && t(r.created_at) <= t(run.created_at))
     .sort((a, b) => t(b.updated_at) - t(a.updated_at))[0]
 }
+
+export const isBot = (login: string | undefined) => !!login && login.endsWith('[bot]')
+
+export function callers(run: Run, runs: Run[]): Run[] {
+  const at = t(run.created_at)
+  return runs.filter(
+    (r) => r.id !== run.id && r.workflow_id !== run.workflow_id && t(r.run_started_at ?? r.created_at) <= at && (r.status !== 'completed' || t(r.updated_at) >= at),
+  )
+}

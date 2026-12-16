@@ -19,7 +19,8 @@ export function relativeTime(iso: string): string {
 export function shortTime(iso: string): string {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000
   if (diff < 60) return 'now'
-  if (diff < 3600) return `${Math.floor(diff / 60)}m`
+  const minutes: string = Math.floor(diff / 60)
+  if (diff < 3600) return `${minutes}m`
   if (diff < 86400) return `${Math.floor(diff / 3600)}h`
   if (diff < 604800) return `${Math.floor(diff / 86400)}d`
   const d = new Date(iso)

@@ -10,7 +10,7 @@ import { relativeTime } from '../../lib/time'
 import { CheckIcon } from '../pull/CheckIcon'
 import { formatSeconds, jobState, median, useNow } from '../ci/analysis'
 import { ActionsTabs } from './ActionsTabs'
-import { useJobsOf, useRecentRuns, useRepo, useRunners, useWorkflowFiles, useWorkflows, type RepoRef, type Run, type Runner, type Workflow } from './api'
+import { useRecentRuns, useWindowJobs, useRepo, useRunners, useWorkflowFiles, useWorkflows, type JobsProgress, type RepoRef, type Run, type Runner, type Workflow } from './api'
 import { eventLabel, runState, title } from './health'
 import { callers, isBot, nextTicks, pools, scheduleDelay, slots, triggers, upstream, waitSummary, type Bar, type Member, type Pool, type Slot, type Spec, type Val } from './scheduling'
 import '../ci/Ci.css'
@@ -20,7 +20,6 @@ const GAP = 3
 const PAD = 60_000
 
 const BURSTS = 12
-const JOBS_CAP = 100
 const WINDOWS = [
   { id: '1h', label: 'Last hour', hours: 1 },
   { id: '24h', label: '24 hours', hours: 24 },
@@ -457,6 +456,32 @@ function WorkflowCard({ workflow, spec, unreadable, runs, now }: { workflow: Wor
   )
 }
 
+function JobsBar({ progress }: { progress: JobsProgress }) {
+  const { loaded, total, quotaReset, failed } = progress
+  if (!total || (loaded >= total && !quotaReset && !failed)) return null
+  return (
+    <div className={`sc-progress${quotaReset ? ' is-stopped' : ''}`} role="status">
+      <div className="sc-progress-text">
+        {quotaReset ? (
+          <>
+            GitHub API quota used up: jobs of {loaded} of {total} runs loaded. Loading resumes by itself at {clock(quotaReset)}.
+          </>
+        ) : loaded < total ? (
+          <>
+            Loading jobs of {loaded} / {total} runs…
+          </>
+        ) : null}
+        {failed > 0 && <span className="muted"> {failed} run{failed > 1 ? 's' : ''} could not be read.</span>}
+      </div>
+      {!quotaReset && loaded < total && (
+        <div className="sc-progress-track">
+          <div className="sc-progress-fill" style={{ width: `${(loaded / total) * 100}%` }} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function SchedulingScreen() {
   const params = useParams()
   const repo = useMemo<RepoRef>(() => ({ owner: params.owner!, repo: params.repo! }), [params.owner, params.repo])
@@ -466,9 +491,9 @@ export function SchedulingScreen() {
   const win = WINDOWS.find((w) => w.id === search.get('window')) ?? WINDOWS[1]
   const recent = useRecentRuns(repo, win.hours)
   const runs = useMemo(() => (recent.data?.runs ?? []).filter((r) => r.conclusion !== 'skipped'), [recent.data])
-  const jobRuns = useMemo(() => runs.slice(0, JOBS_CAP), [runs])
-  const { jobsOf, loading: jobsLoading } = useJobsOf(repo, jobRuns)
-  const truncated = (recent.data?.total ?? 0) > (recent.data?.runs.length ?? 0) || runs.length > JOBS_CAP
+  const progress = useWindowJobs(repo, runs)
+  const { jobsOf } = progress
+  const listCapped = (recent.data?.total ?? 0) > (recent.data?.runs.length ?? 0)
   const runners = useRunners(repo)
   const branch = info.data?.default_branch
   const active = useMemo(() => (workflows.data ?? []).filter((w) => w.state === 'active' && !w.path.startsWith('dynamic/')), [workflows.data])
@@ -492,7 +517,7 @@ export function SchedulingScreen() {
   }
   const live = runs.some((r) => r.status !== 'completed')
   const now = useNow(live)
-  const poolList = pools(jobRuns, jobsOf, now)
+  const poolList = pools(runs, jobsOf, now)
   const axis = axisOf(poolList.flatMap((p) => [...p.bars.map((b) => [b.queued, b.end ?? now] as [number, number]), ...p.waiting.map((b) => [b.queued, now] as [number, number])]))
   const slotList = slots(repo, runs, specOf, jobsOf)
   const specs = active.map((w) => ({ workflow: w, spec: branch ? fileOf(w.path, branch) : undefined }))
@@ -533,11 +558,12 @@ export function SchedulingScreen() {
               <h2>Runners</h2>
               <span className="muted">
                 {runs.length} run{runs.length === 1 ? '' : 's'} in the {win.label.toLowerCase()}
-                {truncated && ` (runner stats on the ${Math.min(runs.length, JOBS_CAP)} most recent)`} · idle time folded
+                {listCapped && ` (GitHub lists the ${recent.data!.runs.length} most recent of ${recent.data!.total})`} · idle time folded
                 {axis.segs.length >= BURSTS && `, last ${BURSTS} bursts shown`}
               </span>
             </header>
-            {(recent.isPending || (jobsLoading && !poolList.length)) && <div className="card sc-pool"><span className="skeleton" style={{ height: 90 }} /></div>}
+            <JobsBar progress={progress} />
+            {(recent.isPending || (progress.loaded < progress.total && !progress.quotaReset && !poolList.length)) && <div className="card sc-pool"><span className="skeleton" style={{ height: 90 }} /></div>}
             {recent.data && !runs.length && (
               <p className="card sc-pool muted sc-empty">
                 No workflow run in the {win.label.toLowerCase()}.

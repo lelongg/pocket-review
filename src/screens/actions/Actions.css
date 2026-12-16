@@ -1082,3 +1082,30 @@
 .sc-why-main > .sc-why-cause {
   white-space: normal;
 }
+
+.sc-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.sc-progress.is-stopped {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 50%, transparent);
+  border-radius: var(--radius);
+  color: var(--warning);
+}
+
+.sc-progress-track {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  overflow: hidden;
+}
+
+.sc-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}

@@ -1,5 +1,7 @@
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query'
-import { rest } from '../../api/client'
+import { get as idbGet, set as idbSet } from 'idb-keyval'
+import { GitHubError, rest } from '../../api/client'
 import type { Job } from '../../api/checks'
 import type { WorkflowRun } from '../ci/api'
 
@@ -173,7 +175,7 @@ export function useBranchPull(r: RepoRef, run: Run | undefined) {
   })
 }
 
-const WINDOW_PAGES = 3
+const WINDOW_PAGES = 10
 
 export function useRecentRuns(r: RepoRef, hours: number) {
   return useQuery({
@@ -194,17 +196,125 @@ export function useRecentRuns(r: RepoRef, hours: number) {
   })
 }
 
-export function useJobsOf(r: RepoRef, runs: Run[]) {
-  const results = useQueries({
-    queries: runs.map((run) => ({
-      queryKey: repoKey(r, 'run-jobs', run.id, run.run_attempt, run.status),
-      staleTime: live(run.status) ? 0 : Infinity,
-      refetchInterval: live(run.status) ? 6000 : (false as const),
-      queryFn: async () => (await rest<{ jobs: Job[] }>(`${base(r)}/actions/runs/${run.id}/jobs?per_page=100`)).jobs,
-    })),
+const memory = new Map<string, Job[]>()
+const jobsKey = (owner: string, repo: string, run: Run) => `${owner}/${repo}:${run.id}:${run.run_attempt}`
+const WORKERS = 4
+
+function slim(j: Job): Job {
+  return {
+    id: j.id,
+    run_id: j.run_id,
+    run_attempt: j.run_attempt,
+    name: j.name,
+    status: j.status,
+    conclusion: j.conclusion,
+    html_url: j.html_url,
+    created_at: j.created_at,
+    started_at: j.started_at,
+    completed_at: j.completed_at,
+    runner_name: j.runner_name,
+    runner_group_name: j.runner_group_name,
+    labels: j.labels,
+  }
+}
+
+async function allJobs(r: RepoRef, run: Run): Promise<Job[]> {
+  const jobs: Job[] = []
+  for (let page = 1; ; page++) {
+    const res = await rest<{ total_count: number; jobs: Job[] }>(`${base(r)}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100&page=${page}`)
+    jobs.push(...res.jobs.map(slim))
+    if (res.jobs.length < 100 || jobs.length >= res.total_count) return jobs
+  }
+}
+
+const quotaHit = (e: unknown) => e instanceof GitHubError && (e.status === 403 || e.status === 429) && /rate limit/i.test(e.message) && !/secondary/i.test(e.message)
+const throttled = (e: unknown) => e instanceof GitHubError && (e.status === 403 || e.status === 429) && /secondary/i.test(e.message)
+
+export interface JobsProgress {
+  jobsOf: (run: Run) => Job[] | undefined
+  loaded: number
+  total: number
+  quotaReset: number | null
+  failed: number
+}
+
+export function useWindowJobs(r: RepoRef, runs: Run[]): JobsProgress {
+  const [, bump] = useReducer((x: number) => x + 1, 0)
+  const [quotaReset, setQuotaReset] = useState<number | null>(null)
+  const [failed, setFailed] = useState(0)
+  const [resume, setResume] = useState(0)
+  const { owner, repo } = r
+  const keyOf = (run: Run) => jobsKey(owner, repo, run)
+  const signature = runs.map((run) => `${run.id}:${run.run_attempt}:${run.status}:${run.updated_at}`).join(',')
+  const runsRef = useRef(runs)
+  useEffect(() => {
+    runsRef.current = runs
   })
-  const byId = new Map(runs.map((run, i) => [run.id, results[i]?.data]))
-  return { jobsOf: (run: Run) => byId.get(run.id), loading: results.some((q) => q.isPending) }
+
+  useEffect(() => {
+    let stopped = false
+    const target = { owner, repo }
+    const key0 = (run: Run) => jobsKey(owner, repo, run)
+    const todo = runsRef.current.filter((run) => run.status !== 'completed' || !memory.has(key0(run)))
+    let next = 0
+    let changed = 0
+    const flush = () => {
+      if (changed) bump()
+      changed = 0
+    }
+    const timer = setInterval(flush, 400)
+    async function worker() {
+      while (!stopped && next < todo.length) {
+        const run = todo[next++]
+        const key = key0(run)
+        try {
+          if (run.status === 'completed') {
+            const cached = await idbGet<Job[]>(`jobs:${key}`).catch(() => undefined)
+            if (cached) {
+              memory.set(key, cached)
+              changed++
+              continue
+            }
+          }
+          const jobs = await allJobs(target, run)
+          memory.set(key, jobs)
+          changed++
+          if (run.status === 'completed' && jobs.every((j) => j.status === 'completed')) idbSet(`jobs:${key}`, jobs).catch(() => undefined)
+        } catch (e) {
+          if (quotaHit(e)) {
+            stopped = true
+            const limits = await rest<{ resources: { core: { reset: number } } }>('/rate_limit').catch(() => null)
+            const at = limits ? limits.resources.core.reset * 1000 : Date.now() + 3600_000
+            setQuotaReset(at)
+            setTimeout(() => {
+              setQuotaReset(null)
+              setResume((n) => n + 1)
+            }, Math.max(0, at - Date.now()) + 5000)
+            return
+          }
+          if (throttled(e)) {
+            todo.push(run)
+            await new Promise((ok) => setTimeout(ok, 60_000))
+            continue
+          }
+          setFailed((n) => n + 1)
+        }
+      }
+    }
+    Promise.all(Array.from({ length: WORKERS }, worker)).then(flush)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [owner, repo, signature, resume])
+
+  return {
+    jobsOf: (run) => memory.get(keyOf(run)),
+    loaded: runs.filter((run) => memory.has(keyOf(run))).length,
+    total: runs.length,
+    quotaReset,
+    failed,
+  }
 }
 
 export function useWorkflowFiles(r: RepoRef, files: { path: string; ref: string }[]) {

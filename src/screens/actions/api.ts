@@ -173,11 +173,24 @@ export function useBranchPull(r: RepoRef, run: Run | undefined) {
   })
 }
 
-export function useRecentRuns(r: RepoRef) {
+const WINDOW_PAGES = 3
+
+export function useRecentRuns(r: RepoRef, hours: number) {
   return useQuery({
-    queryKey: repoKey(r, 'recent-runs'),
-    queryFn: async () => (await rest<{ workflow_runs: Run[] }>(`${base(r)}/actions/runs?per_page=50`)).workflow_runs,
-    refetchInterval: (q) => (q.state.data?.some((x) => live(x.status)) ? 6000 : 30_000),
+    queryKey: repoKey(r, 'recent-runs', hours),
+    queryFn: async () => {
+      const since = new Date(Date.now() - hours * 3600_000).toISOString().replace(/\.\d+Z$/, 'Z')
+      const runs: Run[] = []
+      let total = 0
+      for (let page = 1; page <= WINDOW_PAGES; page++) {
+        const res = await rest<{ total_count: number; workflow_runs: Run[] }>(`${base(r)}/actions/runs?per_page=100&page=${page}&created=${encodeURIComponent(`>=${since}`)}`)
+        total = res.total_count
+        runs.push(...res.workflow_runs)
+        if (res.workflow_runs.length < 100) break
+      }
+      return { runs, total, since: +new Date(since) }
+    },
+    refetchInterval: (q) => (q.state.data?.runs.some((x) => live(x.status)) ? 6000 : 30_000),
   })
 }
 

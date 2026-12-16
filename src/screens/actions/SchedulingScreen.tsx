@@ -1,0 +1,529 @@
+import { useMemo, useState, type ReactNode } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { Avatar } from '../../components/Avatar'
+import { ErrorBox } from '../../components/ErrorBox'
+import { Icon } from '../../components/Icon'
+import { PullToRefresh } from '../../components/PullToRefresh'
+import { TopBar } from '../../components/TopBar'
+import { useHotkeys } from '../../lib/hotkeys'
+import { relativeTime } from '../../lib/time'
+import { CheckIcon } from '../pull/CheckIcon'
+import { formatSeconds, jobState, median, useNow } from '../ci/analysis'
+import { ActionsTabs } from './ActionsTabs'
+import { useJobsOf, useRecentRuns, useRepo, useRunners, useWorkflowFiles, useWorkflows, type RepoRef, type Run, type Runner, type Workflow } from './api'
+import { eventLabel, runState, title } from './health'
+import { nextTicks, pools, scheduleDelay, slots, triggers, upstream, waitSummary, type Bar, type Member, type Pool, type Slot, type Spec, type Val } from './scheduling'
+import '../ci/Ci.css'
+import './Actions.css'
+
+const GAP = 3
+const PAD = 60_000
+
+const BURSTS = 6
+const MIN_LABEL = 24
+
+interface Axis {
+  from: number
+  segs: { a: number; b: number; x: number; w: number }[]
+  x: (t: number) => number
+}
+
+function axisOf(intervals: [number, number][]): Axis {
+  const sorted = intervals.filter(([a, b]) => b >= a).sort((p, q) => p[0] - q[0])
+  const merged: [number, number][] = []
+  for (const [a, b] of sorted) {
+    const last = merged[merged.length - 1]
+    if (last && a - PAD * 10 <= last[1]) last[1] = Math.max(last[1], b)
+    else merged.push([a, b])
+  }
+  const padded = merged.slice(-BURSTS).map(([a, b]) => [a - PAD, b + PAD] as [number, number])
+  const total = padded.reduce((s, [a, b]) => s + (b - a), 0) || 1
+  const room = 100 - GAP * Math.max(0, padded.length - 1)
+  let x = 0
+  const segs = padded.map(([a, b]) => {
+    const w = ((b - a) / total) * room
+    const seg = { a, b, x, w }
+    x += w + GAP
+    return seg
+  })
+  return {
+    from: segs[0]?.a ?? 0,
+    segs,
+    x: (t) => {
+      const s = segs.find((g) => t <= g.b) ?? segs[segs.length - 1]
+      if (!s) return 0
+      return s.x + (Math.min(Math.max(t, s.a), s.b) - s.a) / (s.b - s.a || 1) * s.w
+    },
+  }
+}
+
+const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+const day = (t: number) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })
+
+function shown(axis: Axis, i: number) {
+  let last = axis.segs[0]
+  for (let j = 1; j < i; j++) if (axis.segs[j].x - last.x >= MIN_LABEL) last = axis.segs[j]
+  return last
+}
+
+function AxisLabels({ axis }: { axis: Axis }) {
+  return (
+    <div className="sc-axis">
+      {axis.segs.map((s, i) => {
+        const showDay = i === 0 || day(s.a) !== day(axis.segs[i - 1].a)
+        const prev = shown(axis, i)
+        if (i > 0 && prev && s.x - prev.x < MIN_LABEL) return null
+        return (
+          <span key={i} className="sc-axis-label" style={{ left: `${s.x}%` }}>
+            {showDay && <b>{day(s.a)} </b>}
+            {clock(s.a)}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
+function Gaps({ axis }: { axis: Axis }) {
+  return axis.segs.slice(1).map((s, i) => (
+    <span key={i} className="sc-gap" style={{ left: `${s.x - GAP}%`, width: `${GAP}%` }} title={`${formatSeconds((s.a - axis.segs[i].b) / 1000)} idle`} />
+  ))
+}
+
+function Depth({ pool, axis, now }: { pool: Pool; axis: Axis; now: number }) {
+  const max = Math.max(1, ...pool.depth.map((d) => d.n))
+  if (!pool.depth.length) return null
+  const pts: string[] = []
+  let n = 0
+  for (const d of pool.depth) {
+    pts.push(`${axis.x(d.t)},${20 - (n / max) * 18}`, `${axis.x(d.t)},${20 - (d.n / max) * 18}`)
+    n = d.n
+  }
+  pts.push(`${axis.x(now)},${20 - (n / max) * 18}`)
+  return (
+    <div className="sc-depth" title={`Up to ${max} job${max > 1 ? 's' : ''} waiting for a runner`}>
+      <svg viewBox="0 0 100 20" preserveAspectRatio="none">
+        <polygon points={`0,20 ${pts.join(' ')} ${axis.x(now)},20`} />
+      </svg>
+    </div>
+  )
+}
+
+function BarView({ repo, bar, axis, now }: { repo: RepoRef; bar: Bar; axis: Axis; now: number }) {
+  const state = jobState(bar.job.status, bar.job.conclusion)
+  const q = axis.x(bar.queued)
+  const s = axis.x(bar.start)
+  const e = axis.x(bar.end ?? now)
+  const wait = (bar.start - bar.queued) / 1000
+  const ran = ((bar.end ?? now) - bar.start) / 1000
+  return (
+    <>
+      {s - q > 0.3 && <span className="sc-wait" style={{ left: `${q}%`, width: `${s - q}%` }} />}
+      <Link
+        className={`sc-bar is-${state}`}
+        style={{ left: `${s}%`, width: `max(3px, ${e - s}%)` }}
+        to={`/${repo.owner}/${repo.repo}/actions/runs/${bar.run.id}?job=${bar.job.id}`}
+        title={`${bar.run.name} › ${bar.job.name} · waited ${formatSeconds(wait)} · ran ${formatSeconds(ran)}${bar.job.runner_name ? ` · ${bar.job.runner_name}` : ''}`}
+        aria-label={`${bar.job.name}, waited ${formatSeconds(wait)}, ran ${formatSeconds(ran)}`}
+      />
+    </>
+  )
+}
+
+function runnersFor(pool: Pool, runners: Runner[] | undefined) {
+  if (!runners || pool.hosted) return null
+  const match = runners.filter((r) => pool.labels.every((l) => r.labels.some((x) => x.name.toLowerCase() === l.toLowerCase())))
+  if (!match.length) return null
+  return { online: match.filter((r) => r.status === 'online').length, busy: match.filter((r) => r.busy).length, total: match.length }
+}
+
+function PoolCard({ repo, pool, axis, now, runners }: { repo: RepoRef; pool: Pool; axis: Axis; now: number; runners: Runner[] | undefined }) {
+  const w = waitSummary(pool)
+  const fleet = runnersFor(pool, runners)
+  const slow = (w.p90 ?? 0) > 60
+  return (
+    <section className="card sc-pool">
+      <header className="sc-pool-head">
+        <span className="sc-labels">
+          {pool.labels.map((l) => (
+            <code key={l}>{l}</code>
+          ))}
+        </span>
+        <span className="muted">{pool.hosted ? 'GitHub-hosted' : 'self-hosted'}</span>
+      </header>
+      <div className="sc-now">
+        {pool.running > 0 && (
+          <span className="sc-now-item is-running">
+            <span className="sc-dot" /> {pool.running} running
+          </span>
+        )}
+        {pool.waiting.length > 0 && (
+          <span className="sc-now-item is-waiting">
+            {pool.waiting.length} waiting for a runner · longest {formatSeconds(Math.max(...pool.waiting.map((b) => (now - b.queued) / 1000)))}
+          </span>
+        )}
+        {fleet && (
+          <span className="sc-now-item">
+            {fleet.busy}/{fleet.online} runners busy{fleet.total > fleet.online ? ` · ${fleet.total - fleet.online} offline` : ''}
+          </span>
+        )}
+        {!pool.running && !pool.waiting.length && !fleet && <span className="muted">Idle now</span>}
+      </div>
+      <dl className="sc-stats">
+        <div className={slow ? 'is-slow' : ''}>
+          <dt>Wait for a runner</dt>
+          <dd>
+            {formatSeconds(w.p50)} <span className="muted">typical</span> · {formatSeconds(w.p90)} <span className="muted">p90</span>
+          </dd>
+        </div>
+        <div>
+          <dt>Longest wait</dt>
+          <dd>{formatSeconds(w.max)}</dd>
+        </div>
+        <div>
+          <dt>Peak in parallel</dt>
+          <dd>{pool.peak}</dd>
+        </div>
+        <div>
+          <dt>Jobs</dt>
+          <dd>{pool.bars.length + pool.waiting.length}</dd>
+        </div>
+      </dl>
+      <div className="sc-timeline">
+        <Depth pool={pool} axis={axis} now={now} />
+        {pool.lanes.map((lane) => ({ ...lane, bars: lane.bars.filter((b) => (b.end ?? now) >= axis.from) })).filter((lane) => lane.bars.length).map((lane) => (
+          <div key={lane.name} className="sc-lane" title={lane.name}>
+            {!pool.hosted && <span className="sc-lane-name">{lane.name}</span>}
+            {lane.bars.map((b) => (
+              <BarView key={b.job.id} repo={repo} bar={b} axis={axis} now={now} />
+            ))}
+          </div>
+        ))}
+        {pool.waiting.length > 0 && (
+          <div className="sc-lane is-queue" title="Waiting for a runner">
+            {pool.waiting.map((b) => (
+              <span key={b.job.id} className="sc-wait is-live" style={{ left: `${axis.x(b.queued)}%`, width: `${axis.x(now) - axis.x(b.queued)}%` }} />
+            ))}
+          </div>
+        )}
+        <Gaps axis={axis} />
+        <AxisLabels axis={axis} />
+      </div>
+      <p className="sc-legend muted">
+        <span><i className="sc-key is-ran" /> ran</span>
+        <span><i className="sc-key is-wait" /> waited for a runner</span>
+        {pool.depth.length > 0 && <span><i className="sc-key is-depth" /> jobs queued over 15s</span>}
+        <span><i className="sc-key is-gap" /> idle time folded</span>
+      </p>
+    </section>
+  )
+}
+
+function MemberRow({ repo, m, now, role }: { repo: RepoRef; m: Member; now: number; role: string }) {
+  const href = `/${repo.owner}/${repo.repo}/actions/runs/${m.run.id}${m.job ? `?job=${m.job.id}` : ''}`
+  const since = (now - +new Date(m.job?.started_at && m.status === 'in_progress' ? m.job.started_at : m.created_at)) / 1000
+  return (
+    <li>
+      <Link to={href} className="sc-member">
+        <CheckIcon state={jobState(m.status, m.conclusion)} size={14} />
+        <span className="sc-member-main">
+          <span className="sc-member-name">{m.name}</span>
+          <span className="muted">
+            {title(m.run)} · {m.run.head_branch}
+          </span>
+        </span>
+        <span className="sc-member-time muted">
+          {role} {formatSeconds(since)}
+        </span>
+      </Link>
+    </li>
+  )
+}
+
+function SlotCard({ repo, slot, now }: { repo: RepoRef; slot: Slot; now: number }) {
+  return (
+    <li className="sc-slot">
+      <div className="sc-slot-head">
+        <code className="sc-group">{slot.group}</code>
+        <span className="sc-badge">{slot.scope === 'job' ? 'job' : 'workflow'}</span>
+        {slot.cancel && <span className="sc-badge is-warn">cancels in-progress</span>}
+      </div>
+      {slot.holders.length > 0 || slot.queue.length > 0 ? (
+        <ol className="sc-members">
+          {slot.holders.map((m) => (
+            <MemberRow key={m.key} repo={repo} m={m} now={now} role={m.status === 'queued' ? 'holds the slot, waiting for a runner' : 'holds the slot'} />
+          ))}
+          {slot.queue.map((m, i) => (
+            <MemberRow key={m.key} repo={repo} m={m} now={now} role={`#${i + 1} in queue, waiting`} />
+          ))}
+        </ol>
+      ) : (
+        <p className="muted sc-slot-idle">Free · {slot.done} recent run{slot.done > 1 ? 's' : ''}</p>
+      )}
+      {slot.superseded.length > 0 && (
+        <p className="muted sc-superseded">
+          {slot.superseded.length} cancelled by a newer run, last {relativeTime(slot.superseded[0].created_at)}
+        </p>
+      )}
+    </li>
+  )
+}
+
+function Concurrency({ repo, slots: list, specs, now, loading }: { repo: RepoRef; slots: Slot[]; specs: { workflow: Workflow; spec: Spec | undefined }[]; now: number; loading: boolean }) {
+  const declared = specs.filter((s) => s.spec && (s.spec.concurrency || s.spec.jobs.some((j) => j.concurrency)))
+  const busy = list.filter((s) => s.holders.length || s.queue.length)
+  return (
+    <section className="card sc-section">
+      <header className="sc-section-head">
+        <h2>Concurrency</h2>
+        <span className="muted">{busy.length ? `${busy.length} busy group${busy.length > 1 ? 's' : ''}` : ''}</span>
+      </header>
+      {loading && !list.length ? (
+        <span className="skeleton" style={{ height: 40 }} />
+      ) : !declared.length ? (
+        <p className="muted sc-empty">
+          No workflow here declares <code>concurrency</code>. Runs never wait on each other, and a new push does not cancel the run before it.
+        </p>
+      ) : (
+        <>
+          <ul className="sc-slots">
+            {list.slice(0, 12).map((s) => (
+              <SlotCard key={`${s.scope}:${s.group}`} repo={repo} slot={s} now={now} />
+            ))}
+          </ul>
+          <details className="sc-config">
+            <summary>How groups are defined</summary>
+            <ul>
+              {declared.map(({ workflow, spec }) => (
+                <li key={workflow.id}>
+                  <b>{workflow.name}</b>
+                  {spec!.concurrency && <ConcLine scope="workflow" group={spec!.concurrency.group} cancel={spec!.concurrency.cancel} />}
+                  {spec!.jobs
+                    .filter((j) => j.concurrency)
+                    .map((j) => (
+                      <ConcLine key={j.id} scope={`job ${j.id}`} group={j.concurrency!.group} cancel={j.concurrency!.cancel} />
+                    ))}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
+      )}
+    </section>
+  )
+}
+
+const valText = (v: Val) => ('lit' in v ? v.lit : `\${{ ${v.expr} }}`)
+
+function ConcLine({ scope, group, cancel }: { scope: string; group: Val; cancel: boolean | Val }) {
+  return (
+    <div className="sc-conc-line">
+      <span className="muted">{scope}</span> <code>{valText(group)}</code>
+      {cancel !== false && <span className="muted"> · cancel-in-progress: {typeof cancel === 'boolean' ? 'true' : valText(cancel)}</span>}
+    </div>
+  )
+}
+
+function why(run: Run, spec: Spec | undefined, runs: Run[], repo: RepoRef) {
+  const who = run.actor?.login
+  const re = run.triggering_actor && run.actor && run.triggering_actor.login !== run.actor.login ? run.triggering_actor.login : null
+  const parts: ReactNode[] = []
+  switch (run.event) {
+    case 'push':
+      parts.push(<>push to <b>{run.head_branch}</b></>)
+      break
+    case 'pull_request':
+    case 'pull_request_target':
+      parts.push(<>pull request {run.pull_requests[0] ? <Link to={`/${repo.owner}/${repo.repo}/pull/${run.pull_requests[0].number}/checks`}>#{run.pull_requests[0].number}</Link> : run.head_branch}</>)
+      break
+    case 'schedule': {
+      const delay = spec ? scheduleDelay(spec, run) : null
+      parts.push(<>schedule{delay !== null && delay > 60 && <span className="sc-late"> · started {formatSeconds(delay)} late</span>}</>)
+      break
+    }
+    case 'workflow_run': {
+      const up = upstream(run, spec, runs)
+      parts.push(up ? <>after <Link to={`/${repo.owner}/${repo.repo}/actions/runs/${up.id}`}>{up.name} #{up.run_number}</Link></> : <>after another workflow</>)
+      break
+    }
+    default:
+      parts.push(<>{eventLabel(run.event)}</>)
+  }
+  if (who && run.event !== 'schedule') parts.push(<> by {who}</>)
+  if (run.run_attempt > 1) parts.push(<> · re-run #{run.run_attempt}{re ? ` by ${re}` : ''}</>)
+  return parts
+}
+
+function RecentTriggers({ repo, runs, specOf }: { repo: RepoRef; runs: Run[]; specOf: (r: Run) => Spec | undefined }) {
+  return (
+    <section className="card sc-section">
+      <header className="sc-section-head">
+        <h2>What started each run</h2>
+      </header>
+      <ul className="sc-why">
+        {runs.slice(0, 15).map((r) => (
+          <li key={r.id}>
+            <Link to={`/${repo.owner}/${repo.repo}/actions/runs/${r.id}`} className="sc-why-row">
+              <CheckIcon state={runState(r)} size={14} />
+              {r.actor && <Avatar src={(r.triggering_actor ?? r.actor).avatar_url} size={18} alt="" />}
+              <span className="sc-why-main">
+                <span className="sc-why-name">{r.name}</span>
+                <span className="sc-why-cause">{why(r, specOf(r), runs, repo)}</span>
+              </span>
+              <span className="muted sc-why-time">{relativeTime(r.created_at)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {!runs.length && <p className="muted sc-empty">No runs yet.</p>}
+    </section>
+  )
+}
+
+const EVENT_ORDER = ['push', 'pull_request', 'pull_request_target', 'merge_group', 'schedule', 'workflow_dispatch', 'workflow_run', 'workflow_call', 'release']
+
+function WorkflowCard({ workflow, spec, unreadable, runs, now }: { workflow: Workflow; spec: Spec | undefined; unreadable: boolean; runs: Run[]; now: number }) {
+  const mine = runs.filter((r) => r.workflow_id === workflow.id)
+  const mix = new Map<string, number>()
+  for (const r of mine) mix.set(r.event, (mix.get(r.event) ?? 0) + 1)
+  const next = spec ? nextTicks(spec, now, 1)[0] : undefined
+  const delays = spec ? mine.map((r) => scheduleDelay(spec, r)).filter((d): d is number => d !== null) : []
+  const trig = spec ? triggers(spec).sort((a, b) => (EVENT_ORDER.indexOf(a.event) + 99) % 99 - (EVENT_ORDER.indexOf(b.event) + 99) % 99) : []
+  const runsOn = spec ? [...new Set(spec.jobs.map((j) => j.runsOn).filter(Boolean))] : []
+  return (
+    <article className="card sc-wf">
+      <header className="sc-wf-head">
+        <strong>{workflow.name}</strong>
+        <code className="muted">{workflow.path.replace('.github/workflows/', '')}</code>
+      </header>
+      {!spec && unreadable ? (
+        <p className="muted sc-empty">This workflow file is not on the default branch any more.</p>
+      ) : !spec ? (
+        <span className="skeleton" style={{ height: 14, width: '60%' }} />
+      ) : (
+        <>
+          <ul className="sc-triggers">
+            {trig.map((t) => (
+              <li key={t.event}>
+                <span className="sc-trigger">{eventLabel(t.event)}</span>
+                {t.detail.length > 0 && <span className="muted"> {t.detail.join(' · ')}</span>}
+              </li>
+            ))}
+          </ul>
+          {next && (
+            <p className="sc-next">
+              <Icon name="clock" size={14} /> Next scheduled run {relativeTime(next.toISOString())}, {day(+next)} {clock(+next)}
+              {delays.length > 0 && <span className="muted"> · usually starts {formatSeconds(median(delays))} late</span>}
+            </p>
+          )}
+          {runsOn.length > 0 && (
+            <p className="muted sc-runs-on">
+              runs on {runsOn.map((r, i) => (
+                <code key={i}>{r}</code>
+              ))}
+            </p>
+          )}
+          {spec.errors.length > 0 && <p className="fg-danger sc-errors">{spec.errors[0]}</p>}
+        </>
+      )}
+      {mine.length > 0 && (
+        <p className="muted sc-mix">
+          Last {mine.length} run{mine.length > 1 ? 's' : ''}:{' '}
+          {[...mix]
+            .sort((a, b) => b[1] - a[1])
+            .map(([e, n]) => `${n} ${eventLabel(e)}`)
+            .join(' · ')}
+        </p>
+      )}
+    </article>
+  )
+}
+
+export function SchedulingScreen() {
+  const params = useParams()
+  const repo = useMemo<RepoRef>(() => ({ owner: params.owner!, repo: params.repo! }), [params.owner, params.repo])
+  const info = useRepo(repo)
+  const workflows = useWorkflows(repo)
+  const recent = useRecentRuns(repo)
+  const runs = useMemo(() => (recent.data ?? []).filter((r) => r.conclusion !== 'skipped'), [recent.data])
+  const { jobsOf, loading: jobsLoading } = useJobsOf(repo, runs)
+  const runners = useRunners(repo)
+  const branch = info.data?.default_branch
+  const active = useMemo(() => (workflows.data ?? []).filter((w) => w.state === 'active' && !w.path.startsWith('dynamic/')), [workflows.data])
+  const refOf = (r: Run) => (r.status !== 'completed' ? r.head_sha : branch ?? '')
+  const files = useMemo(() => {
+    const set = new Map<string, { path: string; ref: string }>()
+    if (branch) for (const w of active) set.set(`${w.path}@${branch}`, { path: w.path, ref: branch })
+    for (const r of runs) {
+      const path = r.path?.split('@')[0]
+      if (!path || path.startsWith('dynamic/') || r.status === 'completed') continue
+      set.set(`${path}@${r.head_sha}`, { path, ref: r.head_sha })
+    }
+    return [...set.values()]
+  }, [active, runs, branch])
+  const { fileOf, failed } = useWorkflowFiles(repo, files)
+  const pathOf = (r: Run) => r.path?.split('@')[0] ?? active.find((w) => w.id === r.workflow_id)?.path
+  const specOf = (r: Run) => {
+    const path = pathOf(r)
+    if (!path || !branch) return undefined
+    return fileOf(path, refOf(r)) ?? fileOf(path, branch)
+  }
+  const live = runs.some((r) => r.status !== 'completed')
+  const now = useNow(live)
+  const poolList = pools(runs, jobsOf, now)
+  const axis = axisOf(poolList.flatMap((p) => [...p.bars.map((b) => [b.queued, b.end ?? now] as [number, number]), ...p.waiting.map((b) => [b.queued, now] as [number, number])]))
+  const slotList = slots(repo, runs, specOf, jobsOf)
+  const specs = active.map((w) => ({ workflow: w, spec: branch ? fileOf(w.path, branch) : undefined }))
+  const [all, setAll] = useState(false)
+
+  useHotkeys({ u: () => history.back(), r: () => recent.refetch() })
+
+  return (
+    <div className="actions-screen">
+      <TopBar
+        back="/"
+        title="Actions"
+        subtitle={`${repo.owner}/${repo.repo}`}
+        actions={
+          <a className="icon-btn" href={`https://github.com/${repo.owner}/${repo.repo}/actions`} target="_blank" rel="noreferrer" aria-label="Open on GitHub">
+            <Icon name="external" size={21} />
+          </a>
+        }
+      >
+        <ActionsTabs repo={repo} active="scheduling" />
+      </TopBar>
+      <PullToRefresh onRefresh={() => recent.refetch()}>
+        <div className="sc-layout">
+          {recent.isError && <ErrorBox error={recent.error} title="Couldn’t load workflow runs" onRetry={() => recent.refetch()} />}
+          <div className="sc-runners">
+            <header className="sc-section-head sc-runners-head">
+              <h2>Runners</h2>
+              <span className="muted">stats over the last {runs.length} runs · timeline of the last {Math.min(BURSTS, axis.segs.length)} bursts, idle time folded</span>
+            </header>
+            {(recent.isPending || (jobsLoading && !poolList.length)) && <div className="card sc-pool"><span className="skeleton" style={{ height: 90 }} /></div>}
+            {(all ? poolList : poolList.slice(0, 4)).map((p) => (
+              <PoolCard key={p.key} repo={repo} pool={p} axis={axis} now={now} runners={runners.data} />
+            ))}
+            {poolList.length > 4 && (
+              <button className="ac-skipped" onClick={() => setAll(!all)}>
+                {all ? 'Show fewer' : `${poolList.length - 4} more runner pools`}
+              </button>
+            )}
+          </div>
+          <div className="sc-side">
+            <Concurrency repo={repo} slots={slotList} specs={specs} now={now} loading={!branch || specs.some((s) => !s.spec && !failed(s.workflow.path, branch))} />
+            <RecentTriggers repo={repo} runs={runs} specOf={specOf} />
+          </div>
+          <div className="sc-workflows">
+            <header className="sc-section-head">
+              <h2>Triggers</h2>
+            </header>
+            {active.map((w) => (
+              <WorkflowCard key={w.id} workflow={w} spec={specs.find((s) => s.workflow.id === w.id)?.spec} unreadable={!!branch && failed(w.path, branch)} runs={runs} now={now} />
+            ))}
+          </div>
+        </div>
+      </PullToRefresh>
+    </div>
+  )
+}

@@ -45,7 +45,11 @@ export interface Job {
   conclusion: string | null
   html_url: string
   head_sha?: string
+  created_at?: string
   started_at?: string | null
+  runner_name?: string | null
+  runner_group_name?: string | null
+  labels?: string[]
   completed_at?: string | null
   workflow_name?: string
   steps?: JobStep[]

@@ -31,7 +31,7 @@ export interface Run extends WorkflowRun {
   actor: { login: string; avatar_url: string } | null
   triggering_actor?: { login: string; avatar_url: string } | null
   head_commit: { message: string; author?: { name: string } } | null
-  pull_requests: { number: number }[]
+  pull_requests: { number: number; base?: { ref: string } }[]
   head_repository?: { owner: { login: string } } | null
 }
 
@@ -170,5 +170,67 @@ export function useBranchPull(r: RepoRef, run: Run | undefined) {
       const list = await rest<{ number: number; head: { sha: string } }[]>(`${base(r)}/pulls?state=all&per_page=10&head=${encodeURIComponent(head!)}`)
       return list.find((p) => p.head.sha === run!.head_sha)?.number ?? list[0]?.number ?? 0
     },
+  })
+}
+
+export function useRecentRuns(r: RepoRef) {
+  return useQuery({
+    queryKey: repoKey(r, 'recent-runs'),
+    queryFn: async () => (await rest<{ workflow_runs: Run[] }>(`${base(r)}/actions/runs?per_page=50`)).workflow_runs,
+    refetchInterval: (q) => (q.state.data?.some((x) => live(x.status)) ? 6000 : 30_000),
+  })
+}
+
+export function useJobsOf(r: RepoRef, runs: Run[]) {
+  const results = useQueries({
+    queries: runs.map((run) => ({
+      queryKey: repoKey(r, 'run-jobs', run.id, run.run_attempt, run.status),
+      staleTime: live(run.status) ? 0 : Infinity,
+      refetchInterval: live(run.status) ? 6000 : (false as const),
+      queryFn: async () => (await rest<{ jobs: Job[] }>(`${base(r)}/actions/runs/${run.id}/jobs?per_page=100`)).jobs,
+    })),
+  })
+  const byId = new Map(runs.map((run, i) => [run.id, results[i]?.data]))
+  return { jobsOf: (run: Run) => byId.get(run.id), loading: results.some((q) => q.isPending) }
+}
+
+export function useWorkflowFiles(r: RepoRef, files: { path: string; ref: string }[]) {
+  const results = useQueries({
+    queries: files.map((f) => ({
+      queryKey: repoKey(r, 'workflow-file', f.path, f.ref),
+      staleTime: /^[0-9a-f]{40}$/.test(f.ref) ? Infinity : 5 * 60_000,
+      retry: false,
+      queryFn: async () => {
+        const content = await rest<string>(`${base(r)}/contents/${f.path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(f.ref)}`, {
+          accept: 'application/vnd.github.raw+json',
+          text: true,
+        })
+        const { parseSpec } = await import('./scheduling')
+        return parseSpec(f.path, content)
+      },
+    })),
+  })
+  const map = new Map(files.map((f, i) => [`${f.path}@${f.ref}`, results[i]]))
+  return {
+    fileOf: (path: string, ref: string) => map.get(`${path}@${ref}`)?.data,
+    failed: (path: string, ref: string) => !!map.get(`${path}@${ref}`)?.isError,
+  }
+}
+
+export interface Runner {
+  id: number
+  name: string
+  status: string
+  busy: boolean
+  labels: { name: string }[]
+}
+
+export function useRunners(r: RepoRef) {
+  return useQuery({
+    queryKey: repoKey(r, 'runners'),
+    retry: false,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+    queryFn: async () => (await rest<{ runners: Runner[] }>(`${base(r)}/actions/runners?per_page=100`)).runners,
   })
 }

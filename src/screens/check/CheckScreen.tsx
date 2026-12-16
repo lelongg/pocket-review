@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { isActions, rerunFailedJobs, rerunJob, useAnnotations, useCheckRun, useJob, useJobLog, type Annotation, type CheckRun, type Job } from '../../api/checks'
-import { pullKey, type CheckState } from '../../api/pull'
+import { isActions, rerunFailedJobs, rerunJob, useAnnotations, useCheckRun, useJob, useJobLog, useLogById, type Annotation, type CheckRun, type Job } from '../../api/checks'
+import { pullKey, usePull, type CheckState } from '../../api/pull'
 import type { PrRef } from '../../api/types'
 import { ErrorBox } from '../../components/ErrorBox'
 import { Icon } from '../../components/Icon'
@@ -13,7 +13,11 @@ import { useFiles } from '../files/api'
 import { fileLineParams } from '../files/openAt'
 import { CheckIcon } from '../pull/CheckIcon'
 import '../pull/Overview.css'
-import { LogView } from './LogView'
+import { causeOf, causeText, formatSeconds, knownLines, lastGreen, usualSeconds, usualStepSeconds, type Cause } from '../ci/analysis'
+import { ciKey, seconds, useHistory, useWorkflowRun, type HistoryEntry } from '../ci/api'
+import { HistoryDots } from '../ci/HistoryDots'
+import '../ci/Ci.css'
+import { LogView, type StepTiming } from './LogView'
 import { parseLog } from './log'
 import './Check.css'
 
@@ -56,7 +60,32 @@ function useNow(active: boolean) {
   return now
 }
 
-function StatusCard({ prRef, run, job }: { prRef: PrRef; run: CheckRun; job: Job | undefined }) {
+export function CauseBanner({ cause, branch, green }: { cause: Cause; branch: string; green?: HistoryEntry }) {
+  const t = causeText(cause, branch)
+  return (
+    <div className={`ci-cause tone-${t.tone}`}>
+      <strong>{t.label}</strong>
+      <span>
+        {t.detail}
+        {green && cause.kind !== 'base' && <> Compared with the green run on {green.sha.slice(0, 7)}.</>}
+      </span>
+    </div>
+  )
+}
+
+function StatusCard({
+  prRef,
+  run,
+  job,
+  history,
+  branch,
+}: {
+  prRef: PrRef
+  run: CheckRun
+  job: Job | undefined
+  history: HistoryEntry[] | undefined
+  branch: string | undefined
+}) {
   const qc = useQueryClient()
   const state = runState(run.status, run.conclusion)
   const now = useNow(state === 'pending')
@@ -69,7 +98,10 @@ function StatusCard({ prRef, run, job }: { prRef: PrRef; run: CheckRun; job: Job
     mutationFn: (all: boolean) => (all ? rerunFailedJobs(prRef, job!.run_id) : rerunJob(prRef, job!.id)),
     onSuccess: () => {
       setNotice('Re-run requested. The new attempt shows up in the checks list in a few seconds.')
-      setTimeout(() => qc.invalidateQueries({ queryKey: pullKey(prRef, 'checks') }), 4000)
+      setTimeout(() => {
+        qc.invalidateQueries({ queryKey: pullKey(prRef, 'checks') })
+        qc.invalidateQueries({ queryKey: ciKey(prRef, run.head_sha) })
+      }, 4000)
     },
   })
 
@@ -89,6 +121,20 @@ function StatusCard({ prRef, run, job }: { prRef: PrRef; run: CheckRun; job: Job
           </span>
         </div>
       </div>
+      {branch && history && history.length > 0 && (
+        <div className="ci-history-row">
+          <HistoryDots
+            dots={history.map((h) => ({ key: h.jobId, conclusion: h.conclusion, seconds: h.seconds, at: h.at }))}
+            label={`Last ${history.length} runs of this job on ${branch}`}
+            current={state}
+          />
+          <span className="muted">
+            {branch}
+            {usualSeconds(history) !== null && <> · usually {formatSeconds(usualSeconds(history))}</>}
+          </span>
+        </div>
+      )}
+      {state === 'failure' && branch && history && <CauseBanner cause={causeOf(history)} branch={branch} green={lastGreen(history)} />}
       {run.output.title && <p className="ck-output-title">{run.output.title}</p>}
       {job && run.status === 'completed' && (
         <div className="ck-actions">
@@ -153,7 +199,7 @@ function Annotations({ prRef, list, inPr }: { prRef: PrRef; list: Annotation[]; 
   )
 }
 
-function Steps({ job, now }: { job: Job; now: number }) {
+function Steps({ job, now, usual }: { job: Job; now: number; usual: Map<string, number> }) {
   return (
     <section className="card ck-card">
       <h2 className="ck-h2">Steps</h2>
@@ -162,7 +208,10 @@ function Steps({ job, now }: { job: Job; now: number }) {
           <li key={s.number} className="ck-step">
             <CheckIcon state={s.status === 'completed' ? runState(s.status, s.conclusion) : s.status === 'in_progress' ? 'pending' : 'neutral'} size={16} />
             <span className="ck-step-name">{s.name}</span>
-            <span className="muted ck-step-time">{duration(s.started_at, s.completed_at, now)}</span>
+            <span className="muted ck-step-time">
+              {duration(s.started_at, s.completed_at, now)}
+              {s.status === 'in_progress' && usual.has(s.name) && <> / ~{formatSeconds(usual.get(s.name))}</>}
+            </span>
           </li>
         ))}
       </ul>
@@ -179,22 +228,13 @@ export function CheckScreen() {
   const id = Number(params.checkId)
   const runQ = useCheckRun(prRef, id)
   const run = runQ.data
-  const jobQ = useJob(prRef, run)
-  const job = jobQ.data
-  const logQ = useJobLog(prRef, job)
-  const annQ = useAnnotations(prRef, run)
-  const files = useFiles(prRef)
-  const inPr = useMemo(() => new Set((files.data ?? []).map((f) => f.filename)), [files.data])
-  const steps = useMemo(() => (logQ.data ? parseLog(logQ.data) : null), [logQ.data])
-  const now = useNow(job?.status !== undefined && job.status !== 'completed')
+  const job = useJob(prRef, run).data
   const base = `/${prRef.owner}/${prRef.repo}/pull/${prRef.number}`
   const external = run?.html_url ?? run?.details_url ?? job?.html_url
-  const summary = [run?.output.summary, run?.output.text].filter(Boolean).join('\n\n')
-
   return (
     <div className="check-screen">
       <TopBar
-        back={base}
+        back={`${base}/checks`}
         title={run?.name ?? 'Check'}
         subtitle={`${prRef.owner}/${prRef.repo} #${prRef.number}`}
         actions={
@@ -205,49 +245,107 @@ export function CheckScreen() {
           )
         }
       />
-      <main className="ck-body">
-        {runQ.isPending && (
-          <section className="card ck-card">
-            <span className="skeleton" style={{ height: 22, width: '60%' }} />
-          </section>
-        )}
-        {runQ.isError && <ErrorBox error={runQ.error} title="Couldn’t load this check" onRetry={() => runQ.refetch()} />}
-        {run && (
-          <>
-            <StatusCard prRef={prRef} run={run} job={job} />
-            {annQ.data && annQ.data.length > 0 && <Annotations prRef={prRef} list={annQ.data} inPr={inPr} />}
-            {summary && (
-              <section className="card ck-card">
-                <h2 className="ck-h2">Summary</h2>
-                <Markdown source={summary} className="ck-summary" />
-              </section>
-            )}
-            {job && job.status !== 'completed' && <Steps job={job} now={now} />}
-            {jobQ.isError && <ErrorBox error={jobQ.error} title="Couldn’t load the job" onRetry={() => jobQ.refetch()} />}
-            {logQ.isPending && job?.status === 'completed' && (
-              <Spinner label="Loading log…" />
-            )}
-            {logQ.isError && (
-              <>
-                <ErrorBox error={logQ.error} title="Couldn’t load the log" onRetry={() => logQ.refetch()} />
-                {job && <Steps job={job} now={now} />}
-              </>
-            )}
-            {steps && <LogView steps={steps} failed={runState(run.status, run.conclusion) === 'failure'} />}
-            {!isActions(run) && !summary && !annQ.data?.length && (
-              <section className="card ck-card ck-empty">
-                <p className="muted">{run.app?.name ?? 'This app'} did not publish any details for this check.</p>
-                {external && (
-                  <a className="btn" href={external} target="_blank" rel="noreferrer">
-                    <Icon name="external" size={18} />
-                    Open details
-                  </a>
-                )}
-              </section>
-            )}
-          </>
-        )}
-      </main>
+      <CheckDetail prRef={prRef} id={id} />
     </div>
+  )
+}
+
+export function CheckDetail({ prRef, id, embedded }: { prRef: PrRef; id: number; embedded?: boolean }) {
+  const runQ = useCheckRun(prRef, id)
+  const run = runQ.data
+  const jobQ = useJob(prRef, run)
+  const job = jobQ.data
+  const logQ = useJobLog(prRef, job)
+  const annQ = useAnnotations(prRef, run)
+  const files = useFiles(prRef)
+  const pr = usePull(prRef).data
+  const branch = pr?.base.ref
+  const workflow = useWorkflowRun(prRef, job?.run_id).data
+  const historyQ = useHistory(prRef, workflow?.workflow_id, branch)
+  const history = job ? historyQ.data?.jobs.get(job.name) : undefined
+  const failed = runState(run?.status, run?.conclusion) === 'failure'
+  const green = failed ? lastGreen(history) : undefined
+  const greenLog = useLogById(prRef, green?.jobId)
+  const known = useMemo(() => (greenLog.data ? knownLines(parseLog(greenLog.data)) : null), [greenLog.data])
+  const fileNames = useMemo(() => (files.data ?? []).map((f) => f.filename), [files.data])
+  const inPr = useMemo(() => new Set(fileNames), [fileNames])
+  const steps = useMemo(() => (logQ.data ? parseLog(logQ.data) : null), [logQ.data])
+  const now = useNow(job?.status !== undefined && job.status !== 'completed')
+  const base = `/${prRef.owner}/${prRef.repo}/pull/${prRef.number}`
+  const external = run?.html_url ?? run?.details_url ?? job?.html_url
+  const summary = [run?.output.summary, run?.output.text].filter(Boolean).join('\n\n')
+  const links = useMemo(
+    () => ({ files: fileNames, href: (l: { path: string; line: number }) => `${base}/files?${fileLineParams(l.path, l.line)}` }),
+    [fileNames, base],
+  )
+  const timings = useMemo(() => {
+    const usual = usualStepSeconds(history)
+    const out = new Map<string, StepTiming>()
+    for (const s of job?.steps ?? []) out.set(s.name, { seconds: seconds(s.started_at, s.completed_at), usual: usual.get(s.name) ?? null })
+    return out
+  }, [job, history])
+
+  return (
+    <main className={`ck-body${embedded ? ' is-embedded' : ''}`}>
+      {runQ.isPending && (
+        <section className="card ck-card">
+          <span className="skeleton" style={{ height: 22, width: '60%' }} />
+        </section>
+      )}
+      {runQ.isError && <ErrorBox error={runQ.error} title="Couldn’t load this check" onRetry={() => runQ.refetch()} />}
+      {run && (
+        <>
+          {embedded && (
+            <div className="ci-detail-head">
+              <h2>{run.name}</h2>
+              {external && (
+                <a className="icon-btn" href={external} target="_blank" rel="noreferrer" aria-label="Open on GitHub">
+                  <Icon name="external" size={19} />
+                </a>
+              )}
+            </div>
+          )}
+          <StatusCard prRef={prRef} run={run} job={job} history={history} branch={branch} />
+          {annQ.data && annQ.data.length > 0 && <Annotations prRef={prRef} list={annQ.data} inPr={inPr} />}
+          {summary && (
+            <section className="card ck-card">
+              <h2 className="ck-h2">Summary</h2>
+              <Markdown source={summary} className="ck-summary" />
+            </section>
+          )}
+          {job && job.status !== 'completed' && <Steps job={job} now={now} usual={usualStepSeconds(history)} />}
+          {jobQ.isError && <ErrorBox error={jobQ.error} title="Couldn’t load the job" onRetry={() => jobQ.refetch()} />}
+          {logQ.isPending && job?.status === 'completed' && <Spinner label="Loading log…" />}
+          {logQ.isError && (
+            <>
+              <ErrorBox error={logQ.error} title="Couldn’t load the log" onRetry={() => logQ.refetch()} />
+              {job && <Steps job={job} now={now} usual={usualStepSeconds(history)} />}
+            </>
+          )}
+          {steps && (
+            <LogView
+              key={`${id}-${known ? 'k' : 'n'}`}
+              steps={steps}
+              failed={failed}
+              known={known}
+              links={links}
+              timings={timings}
+              embedded={embedded}
+            />
+          )}
+          {!isActions(run) && !summary && !annQ.data?.length && (
+            <section className="card ck-card ck-empty">
+              <p className="muted">{run.app?.name ?? 'This app'} did not publish any details for this check.</p>
+              {external && (
+                <a className="btn" href={external} target="_blank" rel="noreferrer">
+                  <Icon name="external" size={18} />
+                  Open details
+                </a>
+              )}
+            </section>
+          )}
+        </>
+      )}
+    </main>
   )
 }

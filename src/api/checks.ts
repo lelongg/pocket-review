@@ -40,9 +40,13 @@ export interface Job {
   id: number
   run_id: number
   run_attempt: number
+  name: string
   status: string
   conclusion: string | null
   html_url: string
+  head_sha?: string
+  started_at?: string | null
+  completed_at?: string | null
   workflow_name?: string
   steps?: JobStep[]
 }
@@ -84,7 +88,7 @@ export function useJob(ref: PrRef, run: CheckRun | undefined) {
 
 const LOG_ENDPOINT = (import.meta.env.VITE_LOGS_ENDPOINT as string | undefined) ?? './api/logs'
 
-async function fetchLog(ref: PrRef, job: number): Promise<string> {
+export async function fetchLog(ref: PrRef, job: number): Promise<string> {
   const token = getToken()
   const auth: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
   const params = new URLSearchParams({ repo: `${ref.owner}/${ref.repo}`, job: String(job) })
@@ -110,6 +114,16 @@ export function useJobLog(ref: PrRef, job: Job | undefined) {
     enabled: !!job && job.status === 'completed',
     staleTime: Infinity,
     queryFn: () => fetchLog(ref, job!.id),
+  })
+}
+
+export function useLogById(ref: PrRef, jobId: number | undefined) {
+  return useQuery({
+    queryKey: pullKey(ref, 'job-log', jobId ?? 0, 'completed'),
+    enabled: !!jobId,
+    staleTime: Infinity,
+    retry: 1,
+    queryFn: () => fetchLog(ref, jobId!),
   })
 }
 

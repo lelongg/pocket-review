@@ -1,8 +1,11 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { formatSeconds, INFRA_STEP, normalize, type Location } from '../ci/analysis'
+import { LogText } from '../ci/LogText'
 import { stepText, type LogLine, type LogStep } from './log'
 
 const WRAP_KEY = 'pocket-review.log-wrap'
+const NEW_KEY = 'pocket-review.log-new-only'
 const MAX_LINES = 1500
 
 function loadWrap(): boolean {
@@ -21,24 +24,74 @@ function initialOpen(steps: LogStep[], failed: boolean): Set<number> {
   return new Set(last ? [last.id] : [])
 }
 
-function Line({ line, mark }: { line: LogLine; mark: '' | ' is-match' | ' is-current' }) {
+export interface LogLinks {
+  files: string[]
+  href: (loc: Location) => string
+}
+
+export interface StepTiming {
+  seconds: number | null
+  usual: number | null
+}
+
+function Line({ line, mark, fresh, links }: { line: LogLine; mark: '' | ' is-match' | ' is-current'; fresh: boolean; links?: LogLinks }) {
   return (
-    <div id={`log-${line.index}`} className={`lg-line kind-${line.kind}${mark}`}>
+    <div id={`log-${line.index}`} className={`lg-line kind-${line.kind}${mark}${fresh ? ' is-fresh' : ''}`}>
       {line.kind === 'error' && <span className="lg-tag">Error</span>}
       {line.kind === 'warning' && <span className="lg-tag">Warning</span>}
-      {line.spans.length === 0
-        ? ' '
-        : line.spans.map((s, i) => (
-            <span key={i} className={s.cls} style={s.style}>
-              {s.text}
-            </span>
-          ))}
+      {links ? (
+        <LogText spans={line.spans} text={line.text} files={links.files} href={links.href} />
+      ) : line.spans.length === 0 ? (
+        ' '
+      ) : (
+        line.spans.map((s, i) => (
+          <span key={i} className={s.cls} style={s.style}>
+            {s.text}
+          </span>
+        ))
+      )}
     </div>
   )
 }
 
-export function LogView({ steps, failed }: { steps: LogStep[]; failed: boolean }) {
+function loadNewOnly(): boolean {
+  try {
+    return localStorage.getItem(NEW_KEY) === 'on'
+  } catch {
+    return false
+  }
+}
+
+function slower(t: StepTiming | undefined): string | null {
+  if (!t || t.seconds === null || t.usual === null) return null
+  const extra = t.seconds - t.usual
+  return extra > 10 && t.seconds > t.usual * 1.4 ? `+${formatSeconds(extra)}` : null
+}
+
+export function LogView({
+  steps,
+  failed,
+  known,
+  links,
+  timings,
+  embedded,
+}: {
+  steps: LogStep[]
+  failed: boolean
+  known?: Set<string> | null
+  links?: LogLinks
+  timings?: Map<string, StepTiming>
+  embedded?: boolean
+}) {
   const [openSteps, setOpenSteps] = useState(() => initialOpen(steps, failed))
+  const [newOnlyPref, setNewOnlyPref] = useState(loadNewOnly)
+  const newOnly = !!known && newOnlyPref
+  const freshSet = useMemo(() => {
+    if (!known) return null
+    const out = new Set<number>()
+    for (const s of steps) if (!INFRA_STEP.test(s.title)) for (const l of s.lines) if (!known.has(normalize(l.text))) out.add(l.index)
+    return out
+  }, [steps, known])
   const [openGroups, setOpenGroups] = useState<Set<number>>(new Set())
   const [full, setFull] = useState<Set<number>>(new Set())
   const [wrap, setWrap] = useState(loadWrap)
@@ -100,6 +153,16 @@ export function LogView({ steps, failed }: { steps: LogStep[]; failed: boolean }
     return n
   }
 
+  function toggleNewOnly() {
+    const v = !newOnlyPref
+    setNewOnlyPref(v)
+    try {
+      localStorage.setItem(NEW_KEY, v ? 'on' : 'off')
+    } catch {
+      void 0
+    }
+  }
+
   function setWrapPref(v: boolean) {
     setWrap(v)
     try {
@@ -122,23 +185,30 @@ export function LogView({ steps, failed }: { steps: LogStep[]; failed: boolean }
   const label = q ? 'match' : 'error'
 
   return (
-    <section className={`lg${wrap ? ' is-wrap' : ''}`}>
+    <section className={`lg${wrap ? ' is-wrap' : ''}${embedded ? ' is-embedded' : ''}`}>
       <div className="lg-steps">
         {steps.map((step) => {
           const open = openSteps.has(step.id)
-          const visible = step.lines.filter((l) => l.group < 0 || openGroups.has(l.group) || groupStarts.has(l.index))
+          const keep = (l: LogLine) => !newOnly || freshSet!.has(l.index) || l.kind === 'error' || l.kind === 'warning' || matchSet.has(l.index)
+          const visible = step.lines.filter((l) => keep(l) && (l.group < 0 || openGroups.has(l.group) || groupStarts.has(l.index) || newOnly))
+          const freshCount = freshSet ? step.lines.filter((l) => freshSet.has(l.index)).length : null
+          const timing = timings?.get(step.title)
+          const slow = slower(timing)
           const hidden = !full.has(step.id) && visible.length > MAX_LINES ? visible.length - MAX_LINES : 0
           const shown = hidden ? visible.slice(hidden) : visible
           const stepMatches = q ? step.lines.filter((l) => matchSet.has(l.index)).length : 0
           let prevGroup = -1
           return (
-            <div key={step.id} className={`lg-step${step.errors ? ' has-errors' : ''}`}>
+            <div key={step.id} className={`lg-step${step.errors ? ' has-errors' : ''}${newOnly && freshCount === 0 && !step.errors ? ' is-same' : ''}`}>
               <button className="lg-step-head" aria-expanded={open} onClick={() => setOpenSteps((s) => toggle(s, step.id))}>
                 <Icon name="chevronRight" size={18} className={`lg-chevron${open ? ' is-open' : ''}`} />
                 <span className="lg-step-title">{step.title}</span>
                 {step.errors > 0 && <span className="lg-count is-error">{step.errors}</span>}
                 {step.warnings > 0 && <span className="lg-count is-warning">{step.warnings}</span>}
                 {stepMatches > 0 && <span className="lg-count is-match">{stepMatches}</span>}
+                {freshCount !== null && freshCount > 0 && newOnly && <span className="lg-count is-fresh">+{freshCount}</span>}
+                {slow && <span className="lg-slow" title={`Usually ${formatSeconds(timing!.usual)}`}>{slow}</span>}
+                {timing?.seconds !== null && timing?.seconds !== undefined && <span className="lg-time">{formatSeconds(timing.seconds)}</span>}
               </button>
               {open && (
                 <div className="lg-lines">
@@ -150,14 +220,17 @@ export function LogView({ steps, failed }: { steps: LogStep[]; failed: boolean }
                       Show {hidden.toLocaleString()} earlier lines
                     </button>
                   )}
-                  {shown.map((line) => {
+                  {newOnly && shown.length === 0 && <div className="lg-gap">Same output as the last green run</div>}
+                  {shown.map((line, i) => {
                     const header =
-                      line.group >= 0 && line.group !== prevGroup ? step.groups.find((g) => g.id === line.group) : undefined
+                      !newOnly && line.group >= 0 && line.group !== prevGroup ? step.groups.find((g) => g.id === line.group) : undefined
                     prevGroup = line.group
-                    const groupOpen = line.group < 0 || openGroups.has(line.group)
+                    const groupOpen = newOnly || line.group < 0 || openGroups.has(line.group)
                     const mark = current?.index === line.index ? ' is-current' : matchSet.has(line.index) ? ' is-match' : ''
+                    const skipped = newOnly ? line.index - (i > 0 ? shown[i - 1].index + 1 : step.lines[0].index) : 0
                     return (
                       <Fragment key={line.index}>
+                        {skipped > 0 && <div className="lg-gap">{skipped.toLocaleString()} line{skipped > 1 ? 's' : ''} also in the last green run</div>}
                         {header && (
                           <button
                             className="lg-group"
@@ -168,10 +241,15 @@ export function LogView({ steps, failed }: { steps: LogStep[]; failed: boolean }
                             {header.title}
                           </button>
                         )}
-                        {groupOpen && <Line line={line} mark={mark} />}
+                        {groupOpen && <Line line={line} mark={mark} fresh={!newOnly && !!freshSet?.has(line.index)} links={links} />}
                       </Fragment>
                     )
                   })}
+                  {newOnly && shown.length > 0 && step.lines[step.lines.length - 1].index > shown[shown.length - 1].index && (
+                    <div className="lg-gap">
+                      {(step.lines[step.lines.length - 1].index - shown[shown.length - 1].index).toLocaleString()} more lines also in the last green run
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -184,7 +262,7 @@ export function LogView({ steps, failed }: { steps: LogStep[]; failed: boolean }
           <Icon name="search" size={18} className="fg-muted" />
           <input
             type="search"
-            placeholder="Search log"
+            placeholder="Search"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
@@ -217,6 +295,16 @@ export function LogView({ steps, failed }: { steps: LogStep[]; failed: boolean }
         <button className="icon-btn" aria-label={`Next ${label}`} disabled={!targets.length} onClick={() => jump(1)}>
           <Icon name="chevronDown" size={22} />
         </button>
+        {known && (
+          <button
+            className={`lg-new${newOnly ? ' is-on' : ''}`}
+            aria-pressed={newOnly}
+            title="Hide lines that were also in the last green run"
+            onClick={toggleNewOnly}
+          >
+            New only
+          </button>
+        )}
         <button
           className={`icon-btn lg-wrap${wrap ? ' is-on' : ''}`}
           aria-label="Wrap long lines"

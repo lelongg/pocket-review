@@ -7,9 +7,11 @@ import type { PrRef } from '../api/types'
 import { ErrorBox } from '../components/ErrorBox'
 import { Icon } from '../components/Icon'
 import { TopBar } from '../components/TopBar'
-import { SHORT_LANDSCAPE, useHideOnScroll, useMediaQuery } from '../lib/landscape'
+import { SHORT_LANDSCAPE, useHideOnScroll, useMediaQuery, WIDE } from '../lib/landscape'
 import { SubmitReviewSheet } from '../review/SubmitReviewSheet'
 import { usePendingReview } from '../review/store'
+import { CiTab } from './ci/CiTab'
+import { useCi } from './ci/api'
 import { FilesTab } from './files/FilesTab'
 import { ActionBar } from './pull/ActionBar'
 import { ActivityTab } from './pull/ActivityTab'
@@ -19,7 +21,7 @@ import { MoreSheet } from './pull/MoreSheet'
 import { OverviewSkeleton, OverviewTab } from './pull/OverviewTab'
 import './PullScreen.css'
 
-type Tab = 'overview' | 'files' | 'activity'
+type Tab = 'overview' | 'files' | 'checks' | 'activity'
 
 function useHeaderHeight() {
   const ref = useRef<HTMLDivElement>(null)
@@ -44,7 +46,7 @@ export function PullScreen() {
     [params.owner, params.repo, params.number],
   )
   const sub = params['*'] ?? ''
-  const tab: Tab = sub.startsWith('files') ? 'files' : sub.startsWith('activity') ? 'activity' : 'overview'
+  const tab: Tab = sub.startsWith('files') ? 'files' : sub.startsWith('activity') ? 'activity' : sub.startsWith('checks') ? 'checks' : 'overview'
   const pull = usePull(prRef)
   const pr = pull.data
   const pending = usePendingReview(prRef).comments.length
@@ -54,12 +56,16 @@ export function PullScreen() {
   const [moreOpen, setMoreOpen] = useState(false)
   const [labelsOpen, setLabelsOpen] = useState(false)
   const short = useMediaQuery(SHORT_LANDSCAPE)
+  const wide = useMediaQuery(WIDE)
+  const ci = useCi(prRef, pr?.head.sha)
+  const failing = ci.data?.reduce((n, c) => n + c.jobs.filter((j) => j.status === 'completed' && ['failure', 'timed_out', 'startup_failure'].includes(j.conclusion ?? '')).length, 0)
   const headHidden = useHideOnScroll(short, headerHeight)
 
   const basePath = `/${prRef.owner}/${prRef.repo}/pull/${prRef.number}`
-  const tabs: { id: Tab; label: string; path: string; count?: number }[] = [
+  const tabs: { id: Tab; label: string; path: string; count?: number; alert?: boolean }[] = [
     { id: 'overview', label: 'Overview', path: basePath },
     { id: 'files', label: 'Files', path: `${basePath}/files`, count: pr?.changed_files },
+    { id: 'checks', label: 'Checks', path: `${basePath}/checks`, count: failing || undefined, alert: !!failing },
     { id: 'activity', label: 'Activity', path: `${basePath}/activity`, count: pr ? pr.comments + pr.review_comments : undefined },
   ]
 
@@ -111,7 +117,7 @@ export function PullScreen() {
                 }}
               >
                 {t.label}
-                {t.count !== undefined && <span className="pull-tab-count">{t.count}</span>}
+                {t.count !== undefined && <span className={`pull-tab-count${t.alert ? ' is-alert' : ''}`}>{t.count}</span>}
               </Link>
             ))}
           </nav>
@@ -131,13 +137,14 @@ export function PullScreen() {
           <div className="pull-content">
             {tab === 'overview' && <OverviewTab prRef={prRef} pr={pr} onMerge={() => setMergeOpen(true)} onLabels={() => setLabelsOpen(true)} />}
             {tab === 'files' && <FilesTab prRef={prRef} pr={pr} />}
+            {tab === 'checks' && <CiTab prRef={prRef} pr={pr} />}
             {tab === 'activity' && <ActivityTab prRef={prRef} pr={pr} />}
           </div>
-          {tab !== 'files' && (
+          {tab !== 'files' && !(tab === 'checks' && wide) && (
             <ActionBar
               prRef={prRef}
               pr={pr}
-              tab={tab}
+              tab={tab === 'activity' ? 'activity' : 'overview'}
               pending={pending}
               onReview={() => setReviewOpen(true)}
               onMerge={() => setMergeOpen(true)}

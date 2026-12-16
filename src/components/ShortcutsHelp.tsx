@@ -17,7 +17,7 @@ const GROUPS: { title: string; keys: Entry[] }[] = [
   {
     title: 'Pull request',
     keys: [
-      [['1', '2', '3'], '/', 'Overview / Files / Activity'],
+      [['1', '2', '3', '4'], '/', 'Overview / Files / Checks / Activity'],
       [['u'], '', 'Back to the inbox'],
     ],
   },
@@ -34,6 +34,10 @@ const GROUPS: { title: string; keys: Entry[] }[] = [
       [['r'], '', 'Finish review'],
       [['/', 'f'], 'or', 'Filter files'],
     ],
+  },
+  {
+    title: 'Checks',
+    keys: [[['j', 'k'], '/', 'Next / previous job']],
   },
   {
     title: 'Everywhere',

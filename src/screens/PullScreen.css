@@ -158,3 +158,8 @@
     color: var(--fg);
   }
 }
+
+.pull-tab-count.is-alert {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: var(--danger);
+}

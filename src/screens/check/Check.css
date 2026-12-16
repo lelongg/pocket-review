@@ -518,3 +518,95 @@ a.ck-ann:active {
 .lg-wrap.is-on {
   color: var(--accent);
 }
+
+.lg-loc {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 2px;
+}
+
+.lg-loc:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.lg-line.is-fresh {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.lg-gap {
+  margin: 2px 12px;
+  padding: 2px 8px;
+  border-left: 2px dotted var(--border);
+  color: var(--fg-muted);
+  font-family: var(--font);
+  font-size: 12px;
+}
+
+.lg-step.is-same .lg-step-title {
+  color: var(--fg-muted);
+  font-weight: 500;
+}
+
+.lg-count.is-fresh {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.lg-time {
+  flex-shrink: 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.lg-slow {
+  flex-shrink: 0;
+  color: var(--warning);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lg-new {
+  flex-shrink: 0;
+  height: 32px;
+  margin: 0 2px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lg-new.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.ck-body.is-embedded {
+  padding: 14px 14px 0;
+}
+
+.ck-body.is-embedded .ck-card {
+  box-shadow: none;
+}
+
+.lg.is-embedded .lg-bar {
+  position: sticky;
+  margin: 12px -14px 0;
+  padding-bottom: 8px;
+}
+
+@media (min-width: 1024px) {
+  .check-screen:not(.ci-detail) .ck-body {
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+}

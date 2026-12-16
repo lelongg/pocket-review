@@ -153,6 +153,10 @@ export async function difftastic(lines: InputLine[], input: DifftasticInput, bas
       continue
     }
     if (!coversLine(lines[i].text, ranges)) marks.set(i, ranges)
+    else {
+      const m = base.marks.get(i)
+      if (m) marks.set(i, m)
+    }
   }
   for (const [i, p] of base.pair) if (!pair.has(i) && base.state.get(i) === 'moved') pair.set(i, p)
   return { marks, state, pair, moved: base.moved }

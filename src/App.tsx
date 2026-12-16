@@ -3,6 +3,9 @@ import { getToken } from './api/client'
 import { Login } from './screens/Login'
 import { Inbox } from './screens/Inbox'
 import { PullScreen } from './screens/PullScreen'
+import { ActionsScreen } from './screens/actions/ActionsScreen'
+import { RepoPicker } from './screens/actions/RepoPicker'
+import { RunScreen } from './screens/actions/RunScreen'
 import { CheckScreen } from './screens/check/CheckScreen'
 import { Settings } from './screens/Settings'
 import { ShortcutsHelp } from './components/ShortcutsHelp'
@@ -21,6 +24,10 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Inbox />} />
       <Route path="/settings" element={<Settings />} />
+      <Route path="/actions" element={<RepoPicker />} />
+      <Route path="/:owner/:repo/actions" element={<ActionsScreen />} />
+      <Route path="/:owner/:repo/actions/runs/:runId" element={<RunScreen />} />
+      <Route path="/:owner/:repo/actions/jobs/:checkId" element={<CheckScreen />} />
       <Route path="/:owner/:repo/pull/:number/checks/:checkId" element={<CheckScreen />} />
       <Route path="/:owner/:repo/pull/:number/*" element={<PullScreen />} />
       <Route path="*" element={<Navigate to="/" replace />} />

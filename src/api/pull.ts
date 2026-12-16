@@ -82,6 +82,7 @@ export function pullQuery(ref: PrRef) {
 export function usePull(ref: PrRef) {
   return useQuery({
     ...pullQuery(ref),
+    enabled: ref.number > 0,
     refetchInterval: (q) => {
       const d = q.state.data
       if (d && d.state === 'open' && (d.mergeable === null || d.mergeable_state === 'unknown') && q.state.dataUpdateCount < 6) return 3000

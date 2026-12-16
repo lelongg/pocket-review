@@ -457,3 +457,27 @@
     background: color-mix(in srgb, var(--accent) 14%, transparent);
   }
 }
+
+.ci-wf-link {
+  color: inherit;
+}
+
+.ci-wf-link:hover strong {
+  text-decoration: underline;
+}
+
+.ci-all-runs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ci-all-runs span {
+  flex: 1;
+}

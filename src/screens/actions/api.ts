@@ -255,7 +255,7 @@ export function useWindowJobs(r: RepoRef, runs: Run[]): JobsProgress {
     let stopped = false
     const target = { owner, repo }
     const key0 = (run: Run) => jobsKey(owner, repo, run)
-    const todo = runsRef.current.filter((run) => run.status !== 'completed' || !memory.has(key0(run)))
+    const todo = runsRef.current.filter((run) => run.status !== 'completed' || !memory.get(key0(run))?.every((j) => j.status === 'completed'))
     let next = 0
     let changed = 0
     const flush = () => {

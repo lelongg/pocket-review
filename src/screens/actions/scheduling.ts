@@ -17,6 +17,7 @@ export interface JobSpec {
   name: string
   concurrency?: Conc
   runsOn: string
+  uses?: string
 }
 
 export interface Spec {
@@ -61,6 +62,22 @@ function conc(token: Token): Conc | undefined {
   return group && { group, cancel: false }
 }
 
+function localWorkflow(ref: string): string | undefined {
+  const m = /^\.\/(\.github\/workflows\/[^@]+)$/.exec(ref)
+  return m?.[1]
+}
+
+export function expandCalls(spec: Spec, calleeOf: (path: string) => Spec | undefined): Spec {
+  return {
+    ...spec,
+    jobs: spec.jobs.flatMap((j) => {
+      const callee = j.uses ? calleeOf(j.uses) : undefined
+      if (!callee) return [j]
+      return callee.jobs.map((c) => ({ ...c, id: `${j.id} / ${c.id}`, name: `${j.name} / ${c.name}` }))
+    }),
+  }
+}
+
 export async function parseSpec(name: string, content: string): Promise<Spec> {
   const parsed = parseWorkflow({ name, content }, new NoOperationTraceWriter())
   if (!parsed.value) return { events: {}, jobs: [], errors: parsed.context.errors.getErrors().map((e) => e.message) }
@@ -73,6 +90,7 @@ export async function parseSpec(name: string, content: string): Promise<Spec> {
       name: j.name ? text(JSON.parse(JSON.stringify(j.name))) : j.id.value,
       concurrency: conc(j.concurrency),
       runsOn: j.type !== 'job' ? 'reusable workflow' : j['runs-on'] ? text(JSON.parse(JSON.stringify(j['runs-on']))) : '',
+      uses: j.type === 'reusableWorkflowJob' ? localWorkflow(j.ref.value) : undefined,
     })),
     errors: (t.errors ?? []).map((e) => e.Message),
   }

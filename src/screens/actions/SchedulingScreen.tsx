@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Avatar } from '../../components/Avatar'
 import { ErrorBox } from '../../components/ErrorBox'
@@ -12,8 +12,8 @@ import { formatSeconds, jobState, median, useNow } from '../ci/analysis'
 import { ActionsTabs } from './ActionsTabs'
 import { ConcurrencyChart } from './ConcurrencyChart'
 import { useRecentRuns, useWindowJobs, useRepo, useRunners, useWorkflowFiles, useWorkflows, type JobsProgress, type RepoRef, type Run, type Runner, type Workflow } from './api'
-import { eventLabel, runState, title } from './health'
-import { callers, isBot, nextTicks, pools, scheduleDelay, slots, triggers, upstream, waitSummary, type Bar, type Member, type Pool, type Slot, type Spec, type Val } from './scheduling'
+import { calls, eventLabel, runState, title } from './health'
+import { callers, expandCalls, isBot, nextTicks, pools, scheduleDelay, slots, triggers, upstream, waitSummary, type Bar, type Member, type Pool, type Slot, type Spec, type Val } from './scheduling'
 import '../ci/Ci.css'
 import './Actions.css'
 
@@ -603,8 +603,13 @@ export function SchedulingScreen() {
   const branch = info.data?.default_branch
   const active = useMemo(() => (workflows.data ?? []).filter((w) => w.state === 'active' && !w.path.startsWith('dynamic/')), [workflows.data])
   const refOf = (r: Run) => (r.status !== 'completed' ? r.head_sha : branch ?? '')
+  const [calleeKey, setCalleeKey] = useState('')
   const files = useMemo(() => {
     const set = new Map<string, { path: string; ref: string }>()
+    for (const k of calleeKey.split('\n').filter(Boolean)) {
+      const [path, ref] = k.split('@')
+      set.set(k, { path, ref })
+    }
     if (branch) for (const w of active) set.set(`${w.path}@${branch}`, { path: w.path, ref: branch })
     for (const r of runs) {
       const path = r.path?.split('@')[0]
@@ -612,13 +617,26 @@ export function SchedulingScreen() {
       set.set(`${path}@${r.head_sha}`, { path, ref: r.head_sha })
     }
     return [...set.values()]
-  }, [active, runs, branch])
+  }, [active, runs, branch, calleeKey])
   const { fileOf, failed } = useWorkflowFiles(repo, files)
+  const wanted = [
+    ...new Set(
+      files.flatMap((f) =>
+        calls(fileOf(f.path, f.ref))
+          .map((c) => `${c.path}@${f.ref}`)
+          .filter((k) => !files.some((g) => `${g.path}@${g.ref}` === k)),
+      ),
+    ),
+  ]
+  const nextKey = [...new Set([...calleeKey.split('\n').filter(Boolean), ...wanted])].sort().join('\n')
+  if (nextKey !== calleeKey) setCalleeKey(nextKey)
   const pathOf = (r: Run) => r.path?.split('@')[0] ?? active.find((w) => w.id === r.workflow_id)?.path
   const specOf = (r: Run) => {
     const path = pathOf(r)
     if (!path || !branch) return undefined
-    return fileOf(path, refOf(r)) ?? fileOf(path, branch)
+    const ref = fileOf(path, refOf(r)) ? refOf(r) : branch
+    const spec = fileOf(path, ref)
+    return spec && expandCalls(spec, (p) => fileOf(p, ref) ?? fileOf(p, branch))
   }
   const live = runs.some((r) => r.status !== 'completed')
   const now = useNow(live)

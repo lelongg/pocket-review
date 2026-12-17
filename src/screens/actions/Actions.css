@@ -1025,7 +1025,8 @@
     padding-right: calc(12px + var(--safe-right));
   }
 
-  .sc-workflows {
+  .sc-workflows,
+  .sc-conc-wide {
     grid-column: 1 / -1;
   }
 }
@@ -1043,7 +1044,7 @@
 
   .sc-side {
     grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-row: 2 / span 2;
   }
 
   .sc-workflows {
@@ -1305,4 +1306,40 @@
 .sc-qbadge.is-job .sc-qbadge-scope {
   background: color-mix(in srgb, var(--fg) 8%, transparent);
   color: var(--fg-muted);
+}
+
+.sc-blocked {
+  margin: -4px 0 4px 22px;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.sc-cchart {
+  width: 100%;
+  margin: 0 -4px;
+  touch-action: pan-y;
+}
+
+.sc-key.is-hold {
+  background: var(--warning);
+}
+
+.sc-key.is-blocked {
+  border: 1.5px solid var(--danger);
+  background: color-mix(in srgb, var(--warning) 55%, transparent);
+}
+
+.sc-key.is-cancelled {
+  border: 1px dashed var(--fg-muted);
+}
+
+.sc-legend .sc-key.is-wait {
+  height: 5px;
+  background: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
+@media (min-width: 1024px) {
+  .sc-conc-wide {
+    grid-column: 1 / -1;
+  }
 }

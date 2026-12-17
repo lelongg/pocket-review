@@ -1237,3 +1237,72 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.sc-group-human {
+  font-size: 14px;
+}
+
+.sc-slot-head .sc-group {
+  flex-basis: 100%;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.sc-held {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+}
+
+.sc-held-row .sc-held-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sc-held-row .sc-held-name .muted {
+  font-weight: 400;
+}
+
+.sc-qbadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-left: 22px;
+}
+
+.sc-qbadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px 2px 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sc-qbadge code {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-qbadge-scope {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sc-qbadge.is-job .sc-qbadge-scope {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg-muted);
+}

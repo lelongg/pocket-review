@@ -1343,3 +1343,10 @@
     grid-column: 1 / -1;
   }
 }
+
+.sc-legend .sc-key.is-link {
+  width: 2px;
+  height: 12px;
+  border-left: 2px dashed var(--danger);
+  background: none;
+}

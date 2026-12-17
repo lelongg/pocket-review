@@ -309,10 +309,10 @@ function QueueCard({ repo, slot, now }: { repo: RepoRef; slot: Slot; now: number
       </p>
       {slot.holders.map((m) => (
         <Link key={m.key} to={memberHref(repo, m)} className="sc-holder">
-          <CheckIcon state={jobState(m.status, m.conclusion)} size={14} />
+          <CheckIcon state={jobState(m.blockedBy ? 'pending' : m.status, m.conclusion)} size={14} />
           <span className="sc-holder-name">{memberLabel(m)}</span>
           <span className="muted sc-holder-time">
-            {m.blockedBy ? 'holds the slot' : m.status === 'queued' ? 'holds the slot, no runner yet' : 'running'} {formatSeconds(heldFor(m, now))}
+            {m.blockedBy ? 'waiting' : m.status === 'queued' ? 'holds the slot, no runner yet' : 'running'} {formatSeconds(heldFor(m, now))}
           </span>
         </Link>
       ))}
@@ -320,7 +320,7 @@ function QueueCard({ repo, slot, now }: { repo: RepoRef; slot: Slot; now: number
         .filter((m) => m.blockedBy)
         .map((m) => (
           <p key={`b${m.key}`} className="sc-blocked">
-            but it is itself blocked in <b>{slotTitle(m.blockedBy!.slot)}</b>
+            its job is queued in <b>{slotTitle(m.blockedBy!.slot)}</b>
             {m.blockedBy!.by && <> behind {memberLabel(m.blockedBy!.by)}</>}
           </p>
         ))}
@@ -419,7 +419,7 @@ function Concurrency({ repo, slots: list, specs, now, loading }: { repo: RepoRef
             <p className="sc-legend muted">
               <span><i className="sc-key is-wait" /> waiting</span>
               <span><i className="sc-key is-hold" /> holds the slot</span>
-              <span><i className="sc-key is-blocked" /> holds it but blocked elsewhere (dashed link)</span>
+              <span><i className="sc-key is-link" /> its job waits in the queue it points to</span>
               <span><i className="sc-key is-ran" /> held, finished</span>
               <span><i className="sc-key is-cancelled" /> cancelled by a newer run</span>
             </p>

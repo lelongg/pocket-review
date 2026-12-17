@@ -144,7 +144,7 @@ export function ConcurrencyChart({ repo, slots, titles, now, bottleneck }: { rep
       const seg = segs[params.dataIndex]
       const a = api.coord([seg.from, seg.lane])
       const b = api.coord([seg.to, seg.lane])
-      const h = seg.kind === 'wait' ? 6 : 12
+      const h = seg.kind === 'wait' || seg.kind === 'blocked' ? 6 : 12
       const y = a[1] - h / 2
       const cs = params.coordSys as unknown as { x: number; y: number; width: number; height: number }
       const shape = echarts.graphic.clipRectByRect(
@@ -158,7 +158,7 @@ export function ConcurrencyChart({ repo, slots, titles, now, bottleneck }: { rep
           : seg.kind === 'cancelled'
             ? { fill: 'transparent', stroke: muted, lineWidth: 1, lineDash: [3, 2] }
             : seg.kind === 'blocked'
-              ? { fill: warning, opacity: 0.55, stroke: danger, lineWidth: 1.5 }
+              ? { fill: danger, opacity: 0.45 }
               : seg.kind === 'done' || seg.kind === 'failed'
                 ? { fill: fill[seg.kind], opacity: 0.55 }
                 : { fill: fill[seg.kind] }
@@ -184,7 +184,7 @@ export function ConcurrencyChart({ repo, slots, titles, now, bottleneck }: { rep
           formatter: (p: { seriesIndex: number; dataIndex: number }) => {
             if (p.seriesIndex !== 0) return 'Blocked by the job queue it points to'
             const s = segs[p.dataIndex]
-            const what = { wait: 'waiting', hold: 'holds the slot', blocked: 'holds the slot, blocked in another queue', done: 'held the slot', failed: 'held the slot, failed', cancelled: 'cancelled by a newer run' }[s.kind]
+            const what = { wait: 'waiting', hold: 'holds the slot', blocked: 'waiting: its job is queued in the queue the dashed line points to', done: 'held the slot', failed: 'held the slot, failed', cancelled: 'cancelled by a newer run' }[s.kind]
             return `<b>${label(s.m)}</b><br/>${s.m.run.head_branch} · ${what}<br/>${formatSeconds((s.to - s.from) / 1000)}`
           },
         },

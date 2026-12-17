@@ -22,7 +22,7 @@ interface Seg {
 }
 
 const ms = (s: string | null | undefined) => (s ? +new Date(s) : NaN)
-const ROW = 22
+const ROW = 18
 
 function heldFrom(m: Member) {
   if (m.job) return ms(m.job.started_at)
@@ -73,6 +73,7 @@ export function ConcurrencyChart({ repo, slots, titles, now, bottleneck }: { rep
       const ends: number[] = []
       const base = rows.length
       const spans = s.all
+        .filter((m) => m.status !== 'completed')
         .map((m) => ({ m, segs: segments(m, 0, now) }))
         .filter((x) => x.segs.length)
         .map((x) => ({ ...x, from: Math.min(...x.segs.map((g) => g.from)), to: Math.max(...x.segs.map((g) => g.to)) }))
@@ -144,7 +145,7 @@ export function ConcurrencyChart({ repo, slots, titles, now, bottleneck }: { rep
       const seg = segs[params.dataIndex]
       const a = api.coord([seg.from, seg.lane])
       const b = api.coord([seg.to, seg.lane])
-      const h = seg.kind === 'wait' || seg.kind === 'blocked' ? 6 : 12
+      const h = seg.kind === 'wait' || seg.kind === 'blocked' ? 5 : 11
       const y = a[1] - h / 2
       const cs = params.coordSys as unknown as { x: number; y: number; width: number; height: number }
       const shape = echarts.graphic.clipRectByRect(

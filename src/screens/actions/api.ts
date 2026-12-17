@@ -130,6 +130,19 @@ export function useRunJobs(r: RepoRef, run: Run | undefined, enabled = true) {
   })
 }
 
+export function useJobsOfRuns(r: RepoRef, runs: Run[]) {
+  const results = useQueries({
+    queries: runs.map((run) => ({
+      queryKey: repoKey(r, 'run-jobs', run.id, run.run_attempt, run.status),
+      staleTime: live(run.status) ? 0 : Infinity,
+      refetchInterval: live(run.status) ? 15_000 : (false as const),
+      queryFn: async () => (await rest<{ jobs: Job[] }>(`${base(r)}/actions/runs/${run.id}/jobs?per_page=100`)).jobs,
+    })),
+  })
+  const map = new Map(runs.map((run, i) => [run.id, results[i]?.data]))
+  return (run: Run) => map.get(run.id)
+}
+
 export function useMyRepos() {
   return useQuery({
     queryKey: ['my-repos'],

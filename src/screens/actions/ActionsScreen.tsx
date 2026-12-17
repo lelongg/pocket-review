@@ -12,9 +12,9 @@ import { CheckIcon } from '../pull/CheckIcon'
 import { formatSeconds, jobState, useNow } from '../ci/analysis'
 import { HistoryDots } from '../ci/HistoryDots'
 import { ActionsTabs } from './ActionsTabs'
-import { rememberRepo, useHealth, useRepo, useRunJobs, useRuns, useWorkflowFiles, useWorkflows, type RepoRef, type Run, type RunFilters, type Workflow } from './api'
+import { rememberRepo, useHealth, useJobsOfRuns, useRepo, useRunJobs, useRuns, useWorkflowFiles, useWorkflows, type RepoRef, type Run, type RunFilters, type Workflow } from './api'
 import { BURST, groupRuns, isBot, members, starter, type Trigger } from './grouping'
-import { eventLabel, health, queuedSeconds, runSeconds, runState, title } from './health'
+import { asCalled, calls, eventLabel, health, queuedSeconds, runSeconds, runState, title } from './health'
 import '../ci/Ci.css'
 import './Actions.css'
 
@@ -68,7 +68,22 @@ function HealthBoard({
   active: number | undefined
   onPick: (id: number | undefined) => void
 }) {
-  const rows = useHealth(repo, workflows, branch)
+  const files = useMemo(() => workflows.map((w) => ({ path: w.path, ref: branch })), [workflows, branch])
+  const { fileOf } = useWorkflowFiles(repo, files)
+  const callerOf = new Map<string, { caller: Workflow; job: string }>()
+  for (const w of workflows) for (const c of calls(fileOf(w.path, branch))) callerOf.set(c.path, { caller: w, job: c.job.name })
+  const raw = useHealth(repo, workflows, branch)
+  const callerRuns = [...new Set([...callerOf.values()].map((c) => c.caller.id))].flatMap((id) => raw.find((r) => r.workflow.id === id)?.runs ?? [])
+  const jobsOf = useJobsOfRuns(repo, callerRuns)
+  const rows = raw.map((r) => {
+    const c = callerOf.get(r.workflow.path)
+    if (!c) return { ...r, pick: r.workflow.id }
+    const callerRow = raw.find((x) => x.workflow.id === c.caller.id)
+    const called = callerRow?.runs ? asCalled(callerRow.runs, c.job, r.workflow.name, jobsOf) : undefined
+    const since = called?.length ? Math.min(...called.map((x) => +new Date(x.created_at))) : Infinity
+    const runs = called && r.runs ? [...called, ...r.runs.filter((x) => +new Date(x.created_at) > since)].sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at)) : undefined
+    return { workflow: r.workflow, runs, loading: !runs || callerRow!.runs!.some((x) => !jobsOf(x)), pick: c.caller.id }
+  })
   const shown = rows.filter((r) => r.loading || (r.runs && r.runs.length))
   const broken = rows.filter((r) => health(r.runs).brokenSince).length
   const loading = rows.some((r) => r.loading)
@@ -90,8 +105,8 @@ function HealthBoard({
               workflow={r.workflow}
               runs={r.runs}
               branch={branch}
-              active={active === r.workflow.id}
-              onPick={() => onPick(active === r.workflow.id ? undefined : r.workflow.id)}
+              active={active === r.pick && r.pick === r.workflow.id}
+              onPick={() => onPick(active === r.pick ? undefined : r.pick)}
             />
           ) : (
             <li key={r.workflow.id} className="ac-health-row">

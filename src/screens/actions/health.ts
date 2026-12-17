@@ -1,7 +1,9 @@
 import type { CheckState } from '../../api/pull'
 import { jobState, median } from '../ci/analysis'
 import { seconds } from '../ci/api'
+import type { Job } from '../../api/checks'
 import type { Run } from './api'
+import type { JobSpec, Spec } from './scheduling'
 
 export function runState(r: Pick<Run, 'status' | 'conclusion'>): CheckState {
   return jobState(r.status, r.conclusion)
@@ -56,4 +58,23 @@ const EVENTS: Record<string, string> = {
 
 export function eventLabel(e: string) {
   return EVENTS[e] ?? e.replace(/_/g, ' ')
+}
+
+export function asCalled(callerRuns: Run[], callerJob: string, name: string, jobsOf: (r: Run) => Job[] | undefined): Run[] {
+  const out: Run[] = []
+  for (const run of callerRuns) {
+    const jobs = jobsOf(run)?.filter((j) => j.name.startsWith(`${callerJob} / `))
+    if (!jobs?.length) continue
+    const open = jobs.some((j) => j.status !== 'completed')
+    const failed = jobs.some((j) => j.conclusion === 'failure' || j.conclusion === 'timed_out')
+    const conclusion = open ? null : failed ? 'failure' : jobs.every((j) => j.conclusion === 'skipped') ? 'skipped' : jobs.some((j) => j.conclusion === 'cancelled') ? 'cancelled' : 'success'
+    const started = jobs.map((j) => j.started_at).filter(Boolean).sort()[0]
+    const ended = jobs.map((j) => j.completed_at).filter(Boolean).sort().at(-1)
+    out.push({ ...run, name, status: open ? (jobs.some((j) => j.status === 'in_progress') ? 'in_progress' : 'queued') : 'completed', conclusion, run_started_at: started ?? run.run_started_at, updated_at: ended ?? run.updated_at })
+  }
+  return out
+}
+
+export function calls(spec: Spec | undefined): { job: JobSpec; path: string }[] {
+  return (spec?.jobs ?? []).filter((j) => j.uses).map((j) => ({ job: j, path: j.uses! }))
 }

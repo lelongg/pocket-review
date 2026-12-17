@@ -225,6 +225,48 @@
   font-size: 11.5px;
 }
 
+.ac-event {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.ac-event a {
+  color: var(--accent);
+}
+
+.ac-siblings {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ac-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ac-chain {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border-muted);
+}
+
+.ac-chain-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+}
+
 .ac-pills {
   display: flex;
   flex-wrap: wrap;
@@ -460,13 +502,17 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: 16px;
-    align-items: center;
+    align-items: start;
     padding: 10px 14px;
+  }
+
+  .ac-group .ac-runs {
+    align-items: flex-end;
+    max-width: 420px;
   }
 
   .ac-group .ac-pills {
     justify-content: flex-end;
-    max-width: 420px;
   }
 
   .ac-group .ac-failed-jobs {

@@ -43,6 +43,7 @@ export interface RunFilters {
   status?: 'failure' | 'in_progress' | 'success'
   actor?: string
   event?: string
+  sha?: string
 }
 
 export function repoKey(r: RepoRef, ...rest: (string | number)[]) {
@@ -76,6 +77,7 @@ function runsPath(r: RepoRef, f: RunFilters, page: number) {
   if (f.status) q.set('status', f.status)
   if (f.actor) q.set('actor', f.actor)
   if (f.event) q.set('event', f.event)
+  if (f.sha) q.set('head_sha', f.sha)
   return f.workflow ? `${base(r)}/actions/workflows/${f.workflow}/runs?${q}` : `${base(r)}/actions/runs?${q}`
 }
 

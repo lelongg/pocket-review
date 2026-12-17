@@ -12,7 +12,8 @@ import { CheckIcon } from '../pull/CheckIcon'
 import { formatSeconds, jobState, useNow } from '../ci/analysis'
 import { HistoryDots } from '../ci/HistoryDots'
 import { ActionsTabs } from './ActionsTabs'
-import { rememberRepo, useHealth, useRepo, useRunJobs, useRuns, useWorkflows, type RepoRef, type Run, type RunFilters, type Workflow } from './api'
+import { rememberRepo, useHealth, useRepo, useRunJobs, useRuns, useWorkflowFiles, useWorkflows, type RepoRef, type Run, type RunFilters, type Workflow } from './api'
+import { BURST, groupRuns, isBot, members, starter, type Trigger } from './grouping'
 import { eventLabel, health, queuedSeconds, runSeconds, runState, title } from './health'
 import '../ci/Ci.css'
 import './Actions.css'
@@ -139,38 +140,80 @@ function RunPill({ repo, run, now }: { repo: RepoRef; run: Run; now: number }) {
   )
 }
 
-interface Group {
-  sha: string
-  runs: Run[]
+function dispatcher(run: Run, all: Run[]): Run | undefined {
+  const at = new Date(run.created_at).getTime()
+  const from = all.filter(
+    (r) =>
+      r.id !== run.id &&
+      r.workflow_id !== run.workflow_id &&
+      new Date(r.run_started_at ?? r.created_at).getTime() <= at &&
+      (r.status !== 'completed' || new Date(r.updated_at).getTime() >= at),
+  )
+  return from.length === 1 ? from[0] : undefined
 }
 
-function RunGroup({ repo, group, now, eager }: { repo: RepoRef; group: Group; now: number; eager: boolean }) {
-  const first = group.runs[0]
+function TriggerLabel({ repo, group, all }: { repo: RepoRef; group: Trigger; all: Run[] }) {
+  const run = group.lead
+  const link = (r: Run) => <Link to={`/${repo.owner}/${repo.repo}/actions/runs/${r.id}`}>{r.name} #{r.run_number}</Link>
+  if (group.event === 'workflow_run') return <span className="ac-event">after {group.upstream ?? 'another workflow'}</span>
+  if (isBot(starter(run)?.login) && group.event !== 'schedule') {
+    const from = dispatcher(run, all)
+    if (from) return <span className="ac-event">{group.event === 'workflow_dispatch' ? 'dispatched' : eventLabel(group.event)} by {link(from)}</span>
+  }
+  return <span className="ac-event">{eventLabel(group.event)}</span>
+}
+
+function RunGroup({ repo, group, all, siblings, onCommit, now, eager }: { repo: RepoRef; group: Trigger; all: Run[]; siblings: number; onCommit?: () => void; now: number; eager: boolean }) {
+  const first = group.lead
+  const runs = members(group)
   const pr = first.pull_requests[0]?.number
-  const failed = group.runs.filter((r) => runState(r) === 'failure')
-  const states = group.runs.map(runState)
+  const who = group.event === 'schedule' ? null : BURST.includes(group.event) ? starter(first) : first.actor
+  const rerun = [...new Set(runs.filter((r) => r.triggering_actor && r.actor && r.triggering_actor.login !== r.actor.login && r.triggering_actor.login !== who?.login).map((r) => r.triggering_actor!.login))]
+  const failed = runs.filter((r) => runState(r) === 'failure')
+  const states = runs.map(runState)
   const overall = states.includes('failure') ? 'failure' : states.includes('pending') ? 'pending' : 'success'
   return (
     <article className={`card ac-group is-${overall}`}>
       <div className="ac-group-head">
         <span className="ac-group-title">{title(first)}</span>
         <div className="ac-group-meta muted">
-          {first.actor && <Avatar src={first.actor.avatar_url} size={16} alt={first.actor.login} />}
-          {first.actor && <span>{first.actor.login}</span>}
+          <TriggerLabel repo={repo} group={group} all={all} />
+          {who && <Avatar src={who.avatar_url} size={16} alt={who.login} />}
+          {who && <span>{who.login}</span>}
+          {rerun.length > 0 && <span>re-run by {rerun.join(', ')}</span>}
           <span className="ac-branch">{first.head_branch}</span>
           {pr && (
             <Link className="ac-pr" to={`/${repo.owner}/${repo.repo}/pull/${pr}/checks`}>
               #{pr}
             </Link>
           )}
-          <span>{eventLabel(first.event)}</span>
           <span>{relativeTime(first.created_at)}</span>
           <code className="ac-sha">{group.sha.slice(0, 7)}</code>
         </div>
+        {siblings > 0 && onCommit && (
+          <button className="ac-siblings" onClick={onCommit}>
+            {siblings} other trigger{siblings > 1 ? 's' : ''} on {group.sha.slice(0, 7)}
+          </button>
+        )}
       </div>
-      <div className="ac-pills">
-        {group.runs.map((r) => (
-          <RunPill key={r.id} repo={repo} run={r} now={now} />
+      <div className="ac-runs">
+        <div className="ac-pills">
+          {group.runs.map((r) => (
+            <RunPill key={r.id} repo={repo} run={r} now={now} />
+          ))}
+        </div>
+        {group.chains.map((c) => (
+          <div key={c.parent.id} className="ac-chain">
+            <span className="ac-chain-label muted">
+              <Icon name="chevronRight" size={12} />
+              after {c.parent.name}
+            </span>
+            <div className="ac-pills">
+              {c.runs.map((r) => (
+                <RunPill key={r.id} repo={repo} run={r} now={now} />
+              ))}
+            </div>
+          </div>
         ))}
       </div>
       {eager && failed.map((r) => <FailedJobs key={r.id} repo={repo} run={r} />)}
@@ -198,21 +241,33 @@ export function ActionsScreen() {
     status: (search.get('status') as RunFilters['status']) || undefined,
     actor: search.get('mine') && viewer.data ? viewer.data.login : undefined,
     event: search.get('event') || undefined,
+    sha: search.get('sha') || undefined,
   }
   const runs = useRuns(repo, filters)
   const all = useMemo(() => runs.data?.pages.flatMap((p) => p.runs) ?? [], [runs.data])
   const [showSkipped, setShowSkipped] = useState(false)
   const skipped = all.filter((r) => r.conclusion === 'skipped').length
+  const chained = useMemo(() => {
+    const paths = new Set<string>()
+    for (const r of all) if (r.event === 'workflow_run' && r.path) paths.add(r.path.split('@')[0])
+    return branchDefault ? [...paths].map((path) => ({ path, ref: branchDefault })) : []
+  }, [all, branchDefault])
+  const { fileOf } = useWorkflowFiles(repo, chained)
   const groups = useMemo(() => {
-    const map = new Map<string, Group>()
-    for (const r of all) {
-      if (!showSkipped && r.conclusion === 'skipped') continue
-      const g = map.get(r.head_sha)
-      if (g) g.runs.push(r)
-      else map.set(r.head_sha, { sha: r.head_sha, runs: [r] })
+    const shown = showSkipped ? all : all.filter((r) => r.conclusion !== 'skipped')
+    const namesOf = (r: Run) => {
+      const path = r.path?.split('@')[0]
+      const spec = path && branchDefault ? fileOf(path, branchDefault) : undefined
+      const wr = spec?.events.workflow_run as { workflows?: unknown } | undefined
+      return Array.isArray(wr?.workflows) ? wr.workflows.map(String) : undefined
     }
-    return [...map.values()]
-  }, [all, showSkipped])
+    return groupRuns(all, shown, namesOf)
+  }, [all, showSkipped, branchDefault, fileOf])
+  const perSha = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const g of groups) n.set(g.sha, (n.get(g.sha) ?? 0) + 1)
+    return n
+  }, [groups])
   const now = useNow(all.some((r) => r.status !== 'completed'))
   const active = (workflows.data ?? []).filter((w) => w.state === 'active' && !w.path.startsWith('dynamic/'))
   const branches = useMemo(() => [...new Set([branchDefault, ...all.map((r) => r.head_branch)].filter(Boolean) as string[])].slice(0, 30), [all, branchDefault])
@@ -233,7 +288,7 @@ export function ActionsScreen() {
 
   useHotkeys({ u: () => history.back(), r: () => runs.refetch() })
 
-  const filtered = !!(filters.workflow || filters.branch || filters.status || search.get('mine') || filters.event)
+  const filtered = !!(filters.workflow || filters.branch || filters.status || search.get('mine') || filters.event || filters.sha)
 
   return (
     <div className="actions-screen">
@@ -279,6 +334,13 @@ export function ActionsScreen() {
           <button className={`ac-chip${search.get('mine') ? ' is-on' : ''}`} onClick={() => set('mine', search.get('mine') ? undefined : '1')}>
             Mine
           </button>
+          {filters.sha && (
+            <button className="ac-chip is-on" onClick={() => set('sha', undefined)}>
+              <Icon name="commit" size={14} />
+              {filters.sha.slice(0, 7)}
+              <Icon name="x" size={12} />
+            </button>
+          )}
           {filtered && (
             <button className="ac-chip ac-clear" onClick={() => setSearch(new URLSearchParams(), { replace: true })}>
               <Icon name="x" size={14} />
@@ -307,7 +369,16 @@ export function ActionsScreen() {
             {runs.isError && <ErrorBox error={runs.error} title="Couldn’t load workflow runs" onRetry={() => runs.refetch()} />}
             {runs.data && !groups.length && <p className="muted ac-empty">No workflow runs{filtered ? ' match these filters' : ''}.</p>}
             {groups.map((g, i) => (
-              <RunGroup key={g.sha} repo={repo} group={g} now={now} eager={i < 12} />
+              <RunGroup
+                key={g.key}
+                repo={repo}
+                group={g}
+                all={all}
+                siblings={(perSha.get(g.sha) ?? 1) - 1}
+                onCommit={filters.sha ? undefined : () => set('sha', g.sha)}
+                now={now}
+                eager={i < 12}
+              />
             ))}
             {skipped > 0 && (
               <button className="ac-skipped" onClick={() => setShowSkipped(!showSkipped)}>

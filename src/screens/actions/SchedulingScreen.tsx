@@ -10,6 +10,7 @@ import { relativeTime } from '../../lib/time'
 import { CheckIcon } from '../pull/CheckIcon'
 import { formatSeconds, jobState, median, useNow } from '../ci/analysis'
 import { ActionsTabs } from './ActionsTabs'
+import { ConcurrencyChart } from './ConcurrencyChart'
 import { useRecentRuns, useWindowJobs, useRepo, useRunners, useWorkflowFiles, useWorkflows, type JobsProgress, type RepoRef, type Run, type Runner, type Workflow } from './api'
 import { eventLabel, runState, title } from './health'
 import { callers, isBot, nextTicks, pools, scheduleDelay, slots, triggers, upstream, waitSummary, type Bar, type Member, type Pool, type Slot, type Spec, type Val } from './scheduling'
@@ -255,6 +256,19 @@ function describeGroup(group: string, run: Run): string {
   return group
 }
 
+function slotTitle(slot: Slot): string {
+  const members = slot.all
+  const first = [...slot.holders, ...slot.queue][0] ?? members[0]
+  if (!first) return slot.group
+  const where = describeGroup(slot.group, first.run)
+  const names = [...new Set(members.map((m) => m.run.name))]
+  if (slot.scope === 'job') {
+    if (names.length > 1) return `Job queue shared by ${names.length} workflows · ${where}`
+    return `${names[0]} › ${first.job?.name ?? 'job'} · ${where}`
+  }
+  return names.length === 1 ? `${names[0]} · ${where}` : `Run queue of ${where}`
+}
+
 function GroupBadge({ slot, member }: { slot: Slot; member: Member }) {
   const [raw, setRaw] = useState(false)
   const human = describeGroup(slot.group, member.run)
@@ -266,10 +280,10 @@ function GroupBadge({ slot, member }: { slot: Slot; member: Member }) {
   )
 }
 
-function GroupHead({ slot, member }: { slot: Slot; member: Member }) {
+function GroupHead({ slot }: { slot: Slot }) {
   return (
     <div className="sc-slot-head">
-      <strong className="sc-group-human">Queue of {describeGroup(slot.group, member.run)}</strong>
+      <strong className="sc-group-human">{slotTitle(slot)}</strong>
       <span className="sc-badge">{slot.scope === 'job' ? 'job level' : 'run level'}</span>
       {slot.cancel && <span className="sc-badge is-warn">cancels in-progress</span>}
       <code className="sc-group muted" title={slot.group}>
@@ -285,7 +299,7 @@ function QueueCard({ repo, slot, now }: { repo: RepoRef; slot: Slot; now: number
   const longest = Math.max(...slot.queue.map((m) => waitedFor(m, now)))
   return (
     <li className="sc-slot is-queued">
-      <GroupHead slot={slot} member={all[0]} />
+      <GroupHead slot={slot} />
       <p className="sc-queue-sum">
         <b>
           {slot.queue.length} waiting
@@ -298,10 +312,18 @@ function QueueCard({ repo, slot, now }: { repo: RepoRef; slot: Slot; now: number
           <CheckIcon state={jobState(m.status, m.conclusion)} size={14} />
           <span className="sc-holder-name">{memberLabel(m)}</span>
           <span className="muted sc-holder-time">
-            {m.status === 'queued' ? 'holds the slot, no runner yet' : 'running'} {formatSeconds(heldFor(m, now))}
+            {m.blockedBy ? 'holds the slot' : m.status === 'queued' ? 'holds the slot, no runner yet' : 'running'} {formatSeconds(heldFor(m, now))}
           </span>
         </Link>
       ))}
+      {slot.holders
+        .filter((m) => m.blockedBy)
+        .map((m) => (
+          <p key={`b${m.key}`} className="sc-blocked">
+            but it is itself blocked in <b>{slotTitle(m.blockedBy!.slot)}</b>
+            {m.blockedBy!.by && <> behind {memberLabel(m.blockedBy!.by)}</>}
+          </p>
+        ))}
       {!slot.holders.length && <p className="muted sc-holder">Slot free, next run starting</p>}
       <ol className="sc-queue">
         {slot.queue.map((m, i) => (
@@ -359,6 +381,11 @@ function HeldRuns({ repo, slots: list, now }: { repo: RepoRef; slots: Slot[]; no
 
 function Concurrency({ repo, slots: list, specs, now, loading }: { repo: RepoRef; slots: Slot[]; specs: { workflow: Workflow; spec: Spec | undefined }[]; now: number; loading: boolean }) {
   const declared = specs.filter((s) => s.spec && (s.spec.concurrency || s.spec.jobs.some((j) => j.concurrency)))
+  const roots = list.filter((s) => s.root).sort((a, b) => b.queue.length - a.queue.length)
+  const behind = list.filter((s) => s.queue.length && !s.root)
+  const rootSet = new Set(roots)
+  const lanes = [...roots, ...behind, ...list.filter((s) => !s.queue.length && s.holders.length), ...list.filter((s) => !s.queue.length && !s.holders.length && s.all.length)].slice(0, 16)
+  const behindRuns = new Set(behind.flatMap((s) => s.queue.map((m) => m.run.id))).size
   const queued = list.filter((s) => s.queue.length).sort((a, b) => Math.max(...b.queue.map((m) => waitedFor(m, now))) - Math.max(...a.queue.map((m) => waitedFor(m, now))))
   const held = list.filter((s) => !s.queue.length && s.holders.length)
   const heldRuns = new Set(held.flatMap((s) => s.holders.map((m) => m.run.id))).size
@@ -379,18 +406,42 @@ function Concurrency({ repo, slots: list, specs, now, loading }: { repo: RepoRef
       ) : (
         <>
           <p className={`sc-conc-verdict${waiting ? ' is-blocked' : ''}`}>
-            {waiting
+            {waiting && roots.length
+              ? `${roots.length === 1 ? `Bottleneck: ${slotTitle(roots[0])}` : `${roots.length} bottlenecks`}, ${roots.reduce((n, s) => n + s.queue.length, 0)} waiting there${behindRuns ? `, ${behindRuns} more run${behindRuns > 1 ? 's' : ''} queued behind` : ''} · longest ${formatSeconds(longest)}`
+              : waiting
               ? `${waiting} run${waiting > 1 ? 's' : ''} waiting in ${queued.length} group${queued.length > 1 ? 's' : ''}, longest for ${formatSeconds(longest)}`
               : list.length
                 ? 'Nothing is waiting on a concurrency group.'
                 : `No run of ${declared.map((d) => d.workflow.name).join(', ')} in this window.`}
           </p>
-          {queued.length > 0 && (
+          {lanes.length > 0 && <ConcurrencyChart repo={repo} slots={lanes} titles={lanes.map(slotTitle)} now={now} bottleneck={rootSet} />}
+          {lanes.length > 0 && (
+            <p className="sc-legend muted">
+              <span><i className="sc-key is-wait" /> waiting</span>
+              <span><i className="sc-key is-hold" /> holds the slot</span>
+              <span><i className="sc-key is-blocked" /> holds it but blocked elsewhere (dashed link)</span>
+              <span><i className="sc-key is-ran" /> held, finished</span>
+              <span><i className="sc-key is-cancelled" /> cancelled by a newer run</span>
+            </p>
+          )}
+          {roots.length > 0 && (
             <ul className="sc-slots">
-              {queued.map((s) => (
+              {roots.map((s) => (
                 <QueueCard key={`${s.scope}:${s.group}`} repo={repo} slot={s} now={now} />
               ))}
             </ul>
+          )}
+          {behind.length > 0 && (
+            <details className="sc-config" open={!roots.length}>
+              <summary>
+                {behindRuns} run{behindRuns > 1 ? 's' : ''} waiting behind {roots.length === 1 ? 'it' : 'them'}, in {behind.length} other group{behind.length > 1 ? 's' : ''}
+              </summary>
+              <ul className="sc-slots">
+                {behind.map((s) => (
+                  <QueueCard key={`${s.scope}:${s.group}`} repo={repo} slot={s} now={now} />
+                ))}
+              </ul>
+            </details>
           )}
           {held.length > 0 && (
             <details className="sc-config">
@@ -658,6 +709,9 @@ export function SchedulingScreen() {
       <PullToRefresh onRefresh={() => recent.refetch()}>
         <div className="sc-layout">
           {recent.isError && <ErrorBox error={recent.error} title="Couldn’t load workflow runs" onRetry={() => recent.refetch()} />}
+          <div className="sc-conc-wide">
+            <Concurrency repo={repo} slots={slotList} specs={specs} now={now} loading={!branch || specs.some((s) => !s.spec && !failed(s.workflow.path, branch))} />
+          </div>
           <div className="sc-runners">
             <header className="sc-section-head sc-runners-head">
               <h2>Runners</h2>
@@ -685,7 +739,6 @@ export function SchedulingScreen() {
             )}
           </div>
           <div className="sc-side">
-            <Concurrency repo={repo} slots={slotList} specs={specs} now={now} loading={!branch || specs.some((s) => !s.spec && !failed(s.workflow.path, branch))} />
             <RecentTriggers repo={repo} runs={runs} specOf={specOf} />
           </div>
           <div className="sc-workflows">

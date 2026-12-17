@@ -134,6 +134,7 @@ export interface Member {
   status: string
   conclusion: string | null
   created_at: string
+  blockedBy?: { slot: Slot; by: Member | undefined }
 }
 
 export interface Slot {
@@ -145,6 +146,8 @@ export interface Slot {
   superseded: Member[]
   done: number
   last: number
+  root: boolean
+  all: Member[]
 }
 
 const ACTIVE = new Set(['in_progress', 'queued'])
@@ -159,9 +162,10 @@ export function slots(repo: RepoRef, runs: Run[], specOf: (r: Run) => Spec | und
   const add = (group: string, scope: string, cancel: boolean, m: Member) => {
     const key = `${scope}\u0000${group}`
     let s = map.get(key)
-    if (!s) map.set(key, (s = { group, scope, cancel, holders: [], queue: [], superseded: [], done: 0, last: 0 }))
+    if (!s) map.set(key, (s = { group, scope, cancel, holders: [], queue: [], superseded: [], done: 0, last: 0, root: false, all: [] }))
     s.cancel ||= cancel
     s.last = Math.max(s.last, +new Date(m.created_at))
+    s.all.push(m)
     if (ACTIVE.has(m.status)) s.holders.push(m)
     else if (WAITING.has(m.status)) s.queue.push(m)
     else {
@@ -181,7 +185,7 @@ export function slots(repo: RepoRef, runs: Run[], specOf: (r: Run) => Spec | und
           kind: 'run',
           name: run.name,
           run,
-          status: run.status,
+          status: WAITING.has(run.status) && (jobsOf(run)?.length ?? 0) > 0 ? 'in_progress' : run.status,
           conclusion: run.conclusion,
           created_at: run.created_at,
         })
@@ -210,6 +214,14 @@ export function slots(repo: RepoRef, runs: Run[], specOf: (r: Run) => Spec | und
     s.superseded = s.superseded.filter((m) => +new Date(m.created_at) < s.last)
     s.queue.sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at))
   }
+  const jobSlots = list.filter((s) => s.scope === 'job')
+  for (const s of list)
+    for (const h of s.holders) {
+      if (h.kind !== 'run') continue
+      const js = jobSlots.find((j) => j.queue.some((m) => m.run.id === h.run.id))
+      if (js) h.blockedBy = { slot: js, by: js.holders[0] }
+    }
+  for (const s of list) s.root = s.queue.length > 0 && !s.holders.some((h) => h.blockedBy)
   return list.sort((a, b) => b.holders.length + b.queue.length - (a.holders.length + a.queue.length) || b.superseded.length - a.superseded.length)
 }
 

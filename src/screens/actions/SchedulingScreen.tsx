@@ -243,14 +243,38 @@ function sharedBranch(members: Member[]) {
   return b.size === 1 ? [...b][0] : null
 }
 
-function GroupHead({ slot }: { slot: Slot }) {
+function describeGroup(group: string, run: Run): string {
+  const pr = /refs\/pull\/(\d+)\//.exec(group)
+  if (pr) return pr[1] === '0' ? `pull request from ${run.head_branch}` : `PR #${pr[1]}`
+  if (run.head_branch && group.includes(`refs/heads/${run.head_branch}`)) return `branch ${run.head_branch}`
+  const branch = /refs\/heads\/(.+)$/.exec(group)
+  if (branch) return `branch ${branch[1]}`
+  const tag = /refs\/tags\/(.+)$/.exec(group)
+  if (tag) return `tag ${tag[1]}`
+  for (const login of [run.triggering_actor?.login, run.actor?.login]) if (login && group.includes(login)) return `${login.replace(/\[bot\]$/, ' (bot)')}’s own queue`
+  return group
+}
+
+function GroupBadge({ slot, member }: { slot: Slot; member: Member }) {
+  const [raw, setRaw] = useState(false)
+  const human = describeGroup(slot.group, member.run)
+  return (
+    <button type="button" className={`sc-qbadge is-${slot.scope}`} title={slot.group} onClick={(e) => { e.preventDefault(); setRaw(!raw) }}>
+      <span className="sc-qbadge-scope">{slot.scope === 'job' ? `job ${member.job?.name ?? ''}`.trim() : 'run'}</span>
+      {raw ? <code>{slot.group}</code> : human}
+    </button>
+  )
+}
+
+function GroupHead({ slot, member }: { slot: Slot; member: Member }) {
   return (
     <div className="sc-slot-head">
-      <code className="sc-group" title={slot.group}>
+      <strong className="sc-group-human">Queue of {describeGroup(slot.group, member.run)}</strong>
+      <span className="sc-badge">{slot.scope === 'job' ? 'job level' : 'run level'}</span>
+      {slot.cancel && <span className="sc-badge is-warn">cancels in-progress</span>}
+      <code className="sc-group muted" title={slot.group}>
         {slot.group}
       </code>
-      <span className="sc-badge">{slot.scope}</span>
-      {slot.cancel && <span className="sc-badge is-warn">cancels in-progress</span>}
     </div>
   )
 }
@@ -261,7 +285,7 @@ function QueueCard({ repo, slot, now }: { repo: RepoRef; slot: Slot; now: number
   const longest = Math.max(...slot.queue.map((m) => waitedFor(m, now)))
   return (
     <li className="sc-slot is-queued">
-      <GroupHead slot={slot} />
+      <GroupHead slot={slot} member={all[0]} />
       <p className="sc-queue-sum">
         <b>
           {slot.queue.length} waiting
@@ -299,22 +323,37 @@ function QueueCard({ repo, slot, now }: { repo: RepoRef; slot: Slot; now: number
   )
 }
 
-function HeldRow({ repo, slot, now }: { repo: RepoRef; slot: Slot; now: number }) {
+function HeldRuns({ repo, slots: list, now }: { repo: RepoRef; slots: Slot[]; now: number }) {
+  const byRun = new Map<number, { run: Run; main: Member; entries: { slot: Slot; member: Member }[] }>()
+  for (const slot of list)
+    for (const m of slot.holders) {
+      const e = byRun.get(m.run.id) ?? { run: m.run, main: m, entries: [] }
+      if (m.kind === 'run') e.main = m
+      e.entries.push({ slot, member: m })
+      byRun.set(m.run.id, e)
+    }
+  const rows = [...byRun.values()].sort((a, b) => (heldFor(b.main, now) ?? 0) - (heldFor(a.main, now) ?? 0))
   return (
-    <li className="sc-held">
-      {slot.holders.map((m) => (
-        <Link key={m.key} to={memberHref(repo, m)} className="sc-held-row">
-          <CheckIcon state={jobState(m.status, m.conclusion)} size={14} />
-          <span className="sc-held-main">
-            <span className="sc-held-name">{memberLabel(m)}</span>
-            <code className="muted" title={slot.group}>
-              {slot.group}
-            </code>
-          </span>
-          <span className="muted sc-held-time">{formatSeconds(heldFor(m, now))}</span>
-        </Link>
+    <ul className="sc-held-list">
+      {rows.map(({ run, main, entries }) => (
+        <li key={run.id} className="sc-held">
+          <Link to={`/${repo.owner}/${repo.repo}/actions/runs/${run.id}`} className="sc-held-row">
+            <CheckIcon state={jobState(run.status, run.conclusion)} size={14} />
+            <span className="sc-held-name">
+              {run.name} <span className="muted">· {run.head_branch}</span>
+            </span>
+            <span className="muted sc-held-time">{formatSeconds(heldFor(main, now))}</span>
+          </Link>
+          <div className="sc-qbadges">
+            {entries
+              .sort((a, b) => (a.slot.scope === b.slot.scope ? 0 : a.slot.scope === 'workflow' ? -1 : 1))
+              .map(({ slot, member }) => (
+                <GroupBadge key={`${slot.scope}:${slot.group}`} slot={slot} member={member} />
+              ))}
+          </div>
+        </li>
       ))}
-    </li>
+    </ul>
   )
 }
 
@@ -322,6 +361,7 @@ function Concurrency({ repo, slots: list, specs, now, loading }: { repo: RepoRef
   const declared = specs.filter((s) => s.spec && (s.spec.concurrency || s.spec.jobs.some((j) => j.concurrency)))
   const queued = list.filter((s) => s.queue.length).sort((a, b) => Math.max(...b.queue.map((m) => waitedFor(m, now))) - Math.max(...a.queue.map((m) => waitedFor(m, now))))
   const held = list.filter((s) => !s.queue.length && s.holders.length)
+  const heldRuns = new Set(held.flatMap((s) => s.holders.map((m) => m.run.id))).size
   const waiting = queued.reduce((n, s) => n + s.queue.length, 0)
   const longest = queued.length ? Math.max(...queued.flatMap((s) => s.queue.map((m) => waitedFor(m, now)))) : 0
   const cancelled = list.filter((s) => !s.queue.length).reduce((n, s) => n + s.superseded.length, 0)
@@ -355,13 +395,9 @@ function Concurrency({ repo, slots: list, specs, now, loading }: { repo: RepoRef
           {held.length > 0 && (
             <details className="sc-config">
               <summary>
-                {held.length} group{held.length > 1 ? 's' : ''} in use with nobody waiting
+                {heldRuns} run{heldRuns > 1 ? 's' : ''} running with nobody waiting behind
               </summary>
-              <ul className="sc-held-list">
-                {held.map((s) => (
-                  <HeldRow key={`${s.scope}:${s.group}`} repo={repo} slot={s} now={now} />
-                ))}
-              </ul>
+              <HeldRuns repo={repo} slots={held} now={now} />
             </details>
           )}
           {cancelled > 0 && (

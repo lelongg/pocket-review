@@ -1109,3 +1109,131 @@
   background: var(--accent);
   transition: width 0.3s;
 }
+
+.sc-conc-verdict {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--success);
+}
+
+.sc-conc-verdict.is-blocked {
+  color: var(--danger);
+}
+
+.sc-slot.is-queued {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.sc-group {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: normal;
+}
+
+.sc-queue-sum {
+  margin: 0;
+  font-size: 13px;
+}
+
+.sc-queue-sum b {
+  color: var(--danger);
+}
+
+.sc-holder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0;
+  color: var(--fg);
+  font-size: 13px;
+}
+
+.sc-holder-name,
+.sc-queue-name,
+.sc-held-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-holder-name {
+  font-weight: 600;
+}
+
+.sc-holder-time,
+.sc-held-time {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.sc-queue {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 0 0 6px;
+  border-left: 2px dashed color-mix(in srgb, var(--danger) 50%, transparent);
+  list-style: none;
+}
+
+.sc-queue a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--fg);
+  font-size: 13px;
+}
+
+.sc-queue-pos {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.sc-queue-time {
+  flex-shrink: 0;
+  color: var(--danger);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-held-list {
+  gap: 2px !important;
+}
+
+.sc-held-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  color: var(--fg);
+}
+
+.sc-held-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sc-held-main code {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

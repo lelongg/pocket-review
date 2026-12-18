@@ -183,6 +183,9 @@ export function Inbox() {
             <Link to="/actions" className="icon-btn" aria-label="Actions" title="Actions">
               <Icon name="play" size={23} />
             </Link>
+            <Link to="/flow" className="icon-btn" aria-label="Flow" title="Flow">
+              <Icon name="flow" size={23} />
+            </Link>
             <button className="icon-btn" aria-label="Open pull request by URL" onClick={() => setOpenSheet(true)}>
               <Icon name="plus" size={24} />
             </button>

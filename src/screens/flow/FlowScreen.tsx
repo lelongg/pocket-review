@@ -81,28 +81,25 @@ function useFilters(): [Filters, (patch: Partial<Filters>) => void] {
     sort,
     desc: params.get('dir') ? params.get('dir') === 'desc' : descendingByDefault(sort),
   }
-  const set = useCallback(
-    (patch: Partial<Filters>) => {
-      setParams(
-        (prev) => {
-          const next = new URLSearchParams(prev)
-          const f = { ...filters, ...patch }
-          const put = (k: string, v: string | null) => (v ? next.set(k, v) : next.delete(k))
-          put('q', f.q || null)
-          put('mine', f.mine ? '1' : null)
-          put('flow', f.inFlow ? '1' : null)
-          put('alerts', f.alerts ? '1' : null)
-          put('stage', f.stage !== 'all' ? f.stage : null)
-          put('counts', f.counts ? '1' : null)
-          put('sort', f.sort !== 'progress' ? f.sort : null)
-          put('dir', f.desc === descendingByDefault(f.sort) ? null : f.desc ? 'desc' : 'asc')
-          return next
-        },
-        { replace: true },
-      )
-    },
-    [params, setParams],
-  )
+  const set = (patch: Partial<Filters>) => {
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        const f = { ...filters, ...patch }
+        const put = (k: string, v: string | null) => (v ? next.set(k, v) : next.delete(k))
+        put('q', f.q || null)
+        put('mine', f.mine ? '1' : null)
+        put('flow', f.inFlow ? '1' : null)
+        put('alerts', f.alerts ? '1' : null)
+        put('stage', f.stage !== 'all' ? f.stage : null)
+        put('counts', f.counts ? '1' : null)
+        put('sort', f.sort !== 'progress' ? f.sort : null)
+        put('dir', f.desc === descendingByDefault(f.sort) ? null : f.desc ? 'desc' : 'asc')
+        return next
+      },
+      { replace: true },
+    )
+  }
   return [filters, set]
 }
 

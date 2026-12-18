@@ -451,7 +451,7 @@
 
 .fl-d-images {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 2px 14px;
   margin: 4px 0 0;
   padding: 0;

@@ -170,7 +170,7 @@ function FlowBody({ config, flow, location, number, onReset }: { config: Config;
         if (filters.alerts && !isAlert(flow, pr, config.staleAfterDays, nowS)) return false
         if (filters.stage !== 'all') {
           const step = furthestStep(flow, pr)
-          if (filters.stage === 'none' ? step !== null : step?.stage !== filters.stage) return false
+          if (filters.stage === 'none' ? step !== null : filters.stage.startsWith('!') ? step?.stage === filters.stage.slice(1) : step?.stage !== filters.stage) return false
         }
         if (filters.mine && !isMine(pr)) return false
         if (filters.inFlow && !pr.isInFlow) return false
@@ -261,6 +261,7 @@ function FlowBody({ config, flow, location, number, onReset }: { config: Config;
                     {s} only
                   </option>
                 ))}
+                {stageList.length > 1 && <option value={`!${stageList[stageList.length - 1]}`}>Not in {stageList[stageList.length - 1]}</option>}
                 <option value="none">In no stage</option>
               </select>
               <Icon name="chevronDown" size={14} />

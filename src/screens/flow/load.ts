@@ -62,11 +62,13 @@ export interface FlowData {
   branchTips: (string | null)[]
   loadedAt: number
   calls: number
+  partial?: boolean
 }
 
 export interface Progress {
   step: string
   calls: number
+  partial?: FlowData
 }
 
 const DAY = 86_400
@@ -901,15 +903,11 @@ class Ancestry {
     const own = await compareReach(this.repo, fork.sha, member, `${fork.sha}...${member}`)
     const set = new Set(own.commits)
     if (!fork.rebuild) return { set, base: fork.sha, baseTime: fork.time }
-    let last: Reach | undefined
-    let rebuild: string | null = fork.sha
-    for (let k = 0; rebuild && k < KEEP_DEPTH; k++) {
-      const members = await this.loadMembers(rebuild)
-      const reaches = await Promise.all(members.map((m) => this.loadReach(m)))
-      for (const x of reaches) for (const c of x.set) set.add(c)
-      last ??= reaches[reaches.length - 1]
-      rebuild = await this.keptPrevious(rebuild)
-    }
+    const rebuilds: string[] = []
+    for (let rebuild: string | null = fork.sha; rebuild && rebuilds.length < KEEP_DEPTH; rebuild = await this.keptPrevious(rebuild)) rebuilds.push(rebuild)
+    const all = await Promise.all(rebuilds.map(async (r) => Promise.all((await this.loadMembers(r)).map((m) => this.loadReach(m)))))
+    for (const reaches of all) for (const x of reaches) for (const c of x.set) set.add(c)
+    const last = all[0]?.[all[0].length - 1]
     return { set, base: last?.base, baseTime: last?.baseTime }
   }
 
@@ -1096,7 +1094,19 @@ export const debugHooks: {
 
 export async function loadFlow(flow: FlowConfig, config: Config, onProgress: (p: Progress) => void): Promise<FlowData> {
   const startCalls = gate.calls
-  const report = (step: string) => onProgress({ step, calls: gate.calls - startCalls })
+  let partial: FlowData | undefined
+  let lastStep = ''
+  const report = (step: string) => {
+    lastStep = step
+    onProgress({ step, calls: gate.calls - startCalls, partial })
+  }
+  let emitted = 0
+  const emit = (data: FlowData, force = false) => {
+    if (!force && Date.now() - emitted < 1500) return
+    emitted = Date.now()
+    partial = data
+    report(lastStep)
+  }
   const now = Date.now() / 1000
   const repo = flow.repository
   report('Pull requests and branches')
@@ -1173,7 +1183,80 @@ export async function loadFlow(flow: FlowConfig, config: Config, onProgress: (p:
       w,
       images.map((names) => names.map(() => null)),
     )
+  const stageBranchesOf = (n: number) => flow.promotionStages.map((s) => stageRefs.get(`${s}_${n}`) ?? null)
+  const openHeads = new Map(open.map((l) => [l.headBranch, l.number]))
+
+  const presence = (w: Work, tip: string | null): Presence => {
+    if (!tip) return { kind: 'absent' }
+    if (containsWork(w, tip)) return { kind: 'complete' }
+    const inside = w.own.filter((c) => ancestry.has(tip, c, 'own'))
+    if (!inside.length) return { kind: 'absent' }
+    return {
+      kind: 'partial',
+      integrated: inside.length,
+      total: w.own.length,
+      version: inside[0],
+    }
+  }
+
+  const build = (list: Work[], tipsNow: (string | null)[][] | null): PullRequest[] =>
+    list.map((w) => {
+      const l = w.listed
+      const pins = deployments.get(w)!
+      const stageBranches = w.isMerged ? flow.promotionStages.map(() => null) : stageBranchesOf(l.number)
+      const evictionIssue = flow.promotionStages.map((s, i) => (stageBranches[i] ? (evicted.get(`${s}_${l.number}`) ?? null) : null)).find((x) => x) ?? null
+      const earlierVersions = images.map((names, ti) =>
+        names.map((_, i) => {
+          if (pins[ti][i]) return null
+          const tip = tipsNow?.[ti][i]
+          if (!tip) return null
+          return w.own.find((c) => ancestry.has(tip, c, 'own')) ?? null
+        }),
+      )
+      return {
+        number: l.number,
+        author: l.author,
+        title: l.title,
+        url: l.url,
+        head: l.head,
+        revision: l.revision,
+        headBranch: l.headBranch,
+        base: l.base,
+        isDraft: l.isDraft,
+        isMerged: w.isMerged,
+        mergedAt: l.mergedAt,
+        isInFlow: w.isMerged || pins.some((t) => t.some((p) => p !== null)) || stageBranches.some((s) => s !== null),
+        branches: branchTips.map((t) => presence(w, t)),
+        deployments: pins,
+        earlierVersions,
+        stageBranches,
+        carriedBy: flow.promotionStages.map(() => null),
+        embeddedIn: [],
+        stackedOn: w.isMerged ? null : (openHeads.get(l.base) ?? null),
+        isBehindBase: false,
+        evictionIssue,
+        ownCommits: w.own,
+        overlaps: [],
+      }
+    })
+
+  const snapshotData = (list: Work[]): FlowData => ({
+    targets: flow.deployments.targets.map((t, ti) => ({
+      name: t.name,
+      stage: t.stage,
+      images: images[ti],
+      revisions: images[ti].map(() => null),
+      truncated: false,
+    })),
+    pullRequests: build(list, null),
+    branchTips,
+    loadedAt: Date.now(),
+    calls: gate.calls - startCalls,
+    partial: true,
+  })
   const truncated = histories.map(() => false)
+  let shown = work.filter((w) => !w.isMerged)
+  emit(snapshotData(shown), true)
 
   const walk = async (ti: number, candidates: Work[], until?: number) => {
     const h = histories[ti]
@@ -1206,6 +1289,7 @@ export async function loadFlow(flow: FlowConfig, config: Config, onProgress: (p:
       if (alive.every((a) => !a.size)) break
       if (until !== undefined && snap.time < until) break
       report(`Deployments: ${flow.deployments.targets[ti].name}, ${snap.pin.date}`)
+      emit(snapshotData(shown))
     }
   }
 
@@ -1231,6 +1315,8 @@ export async function loadFlow(flow: FlowConfig, config: Config, onProgress: (p:
   })
   openCommits.forEach((c) => ancestry.registerVersions(c.all))
   const active = work.filter((w) => kept.has(w))
+  shown = active
+  emit(snapshotData(shown), true)
   for (const w of active)
     deployments.set(
       w,
@@ -1244,63 +1330,7 @@ export async function loadFlow(flow: FlowConfig, config: Config, onProgress: (p:
 
   const currentTips = await Promise.all(histories.map((h, ti) => Promise.all(images[ti].map((n) => tipOf(h.snapshots[0]?.revisions.get(n))))))
   await ensureTips(currentTips.flat(), [])
-  const stageBranchesOf = (n: number) => flow.promotionStages.map((s) => stageRefs.get(`${s}_${n}`) ?? null)
-  const openHeads = new Map(open.map((l) => [l.headBranch, l.number]))
-
-  const presence = (w: Work, tip: string | null): Presence => {
-    if (!tip) return { kind: 'absent' }
-    if (containsWork(w, tip)) return { kind: 'complete' }
-    const inside = w.own.filter((c) => ancestry.has(tip, c, 'own'))
-    if (!inside.length) return { kind: 'absent' }
-    return {
-      kind: 'partial',
-      integrated: inside.length,
-      total: w.own.length,
-      version: inside[0],
-    }
-  }
-
-  const prs: PullRequest[] = active
-    .filter((w) => kept.has(w))
-    .map((w) => {
-      const l = w.listed
-      const pins = deployments.get(w)!
-      const stageBranches = w.isMerged ? flow.promotionStages.map(() => null) : stageBranchesOf(l.number)
-      const evictionIssue = flow.promotionStages.map((s, i) => (stageBranches[i] ? (evicted.get(`${s}_${l.number}`) ?? null) : null)).find((x) => x) ?? null
-      const earlierVersions = images.map((names, ti) =>
-        names.map((_, i) => {
-          if (pins[ti][i]) return null
-          const tip = currentTips[ti][i]
-          if (!tip) return null
-          return w.own.find((c) => ancestry.has(tip, c, 'own')) ?? null
-        }),
-      )
-      return {
-        number: l.number,
-        author: l.author,
-        title: l.title,
-        url: l.url,
-        head: l.head,
-        revision: l.revision,
-        headBranch: l.headBranch,
-        base: l.base,
-        isDraft: l.isDraft,
-        isMerged: w.isMerged,
-        mergedAt: l.mergedAt,
-        isInFlow: w.isMerged || pins.some((t) => t.some((p) => p !== null)) || stageBranches.some((s) => s !== null),
-        branches: branchTips.map((t) => presence(w, t)),
-        deployments: pins,
-        earlierVersions,
-        stageBranches,
-        carriedBy: flow.promotionStages.map(() => null),
-        embeddedIn: [],
-        stackedOn: w.isMerged ? null : (openHeads.get(l.base) ?? null),
-        isBehindBase: false,
-        evictionIssue,
-        ownCommits: w.own,
-        overlaps: [],
-      }
-    })
+  const prs = build(active.filter((w) => kept.has(w)), currentTips)
 
   report('Stacks and overlaps')
   const heads = new Map(prs.map((p) => [p.number, p.head]))

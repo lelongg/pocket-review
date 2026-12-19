@@ -284,6 +284,15 @@
   margin: 8px 0 0;
 }
 
+.fl-partial {
+  padding: 8px 14px 0;
+  font-size: 12px;
+}
+
+.fl-partial p {
+  margin: 6px 0 0;
+}
+
 .fl-loading-bar {
   position: relative;
   height: 3px;

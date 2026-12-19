@@ -158,7 +158,7 @@ function FlowBody({ config, flow, location, number, onReset }: { config: Config;
   const nowS = now / 1000
   const me = viewer.data?.login
   const isMine = useCallback((pr: PullRequest) => pr.author === me || config.alsoMine.includes(pr.author), [me, config.alsoMine])
-  const d = data.data
+  const d = data.data ?? data.progress?.partial
 
   const rows = useMemo(() => {
     if (!d) return []
@@ -287,6 +287,14 @@ function FlowBody({ config, flow, location, number, onReset }: { config: Config;
       <main className="fl-main">
         {data.isError && <ErrorBox error={data.error} title="Couldn’t load the flow" onRetry={() => data.refetch()} />}
         {!d && data.isPending && <Loading progress={data.progress} />}
+        {d?.partial && (
+          <div className="fl-partial">
+            <div className="fl-loading-bar">
+              <span />
+            </div>
+            <p className="muted">Still reading the deployment history: the days fill in as it goes, and merged pull requests come after prod.</p>
+          </div>
+        )}
         {d && view === 'prs' && (
           <>
             <p className="fl-legend muted">

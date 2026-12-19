@@ -14,8 +14,9 @@ export function configureSource(rest: Rest, s: Store) {
 }
 
 export function rest<T>(path: string, init?: { accept?: string; text?: boolean }): Promise<T> {
-  if (!restImpl) throw new Error('flow source is not configured')
-  return restImpl<T>(path, init)
+  const impl = restImpl
+  if (!impl) throw new Error('flow source is not configured')
+  return gate.run(() => impl<T>(path, init))
 }
 
 export class Gate {
@@ -39,7 +40,7 @@ export class Gate {
   }
 }
 
-export const gate = new Gate(8)
+export const gate = new Gate(12)
 
 const memory = new Map<string, Promise<unknown>>()
 
@@ -49,7 +50,7 @@ export function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const p = (async () => {
     const stored = store ? await store.get<T>(key).catch(() => undefined) : undefined
     if (stored !== undefined) return stored
-    const value = await gate.run(fn)
+    const value = await fn()
     if (store) await store.set(key, value).catch(() => undefined)
     return value
   })()
@@ -95,7 +96,7 @@ export async function pages<T>(path: string, max: number, stop?: (batch: T[]) =>
   const out: T[] = []
   const sep = path.includes('?') ? '&' : '?'
   for (let page = 1; page <= max; page++) {
-    const batch = await gate.run(() => rest<T[]>(`${path}${sep}per_page=100&page=${page}`))
+    const batch = await rest<T[]>(`${path}${sep}per_page=100&page=${page}`)
     out.push(...batch)
     if (batch.length < 100 || stop?.(batch)) break
   }

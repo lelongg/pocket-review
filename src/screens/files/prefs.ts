@@ -42,3 +42,40 @@ export function useSidebarPref(): [boolean, () => void] {
   )
   return [open, toggle]
 }
+
+const COLLAPSED_KEY = 'pocket-review.collapsed-dirs'
+const COLLAPSED_MAX = 50
+
+type CollapsedStore = Record<string, { dirs: string[]; at: number }>
+
+function readCollapsedStore(): CollapsedStore {
+  try {
+    const v = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '{}')
+    return v && typeof v === 'object' ? v : {}
+  } catch {
+    return {}
+  }
+}
+
+export function useCollapsedDirs(key: string): [Set<string>, (next: Set<string>) => void] {
+  const [state, setState] = useState(() => ({ key, dirs: new Set(readCollapsedStore()[key]?.dirs ?? []) }))
+  const dirs = state.key === key ? state.dirs : new Set(readCollapsedStore()[key]?.dirs ?? [])
+  const set = useCallback(
+    (next: Set<string>) => {
+      setState({ key, dirs: next })
+      try {
+        const store = readCollapsedStore()
+        if (next.size) store[key] = { dirs: [...next], at: Date.now() }
+        else delete store[key]
+        const kept = Object.entries(store)
+          .sort((a, b) => b[1].at - a[1].at)
+          .slice(0, COLLAPSED_MAX)
+        localStorage.setItem(COLLAPSED_KEY, JSON.stringify(Object.fromEntries(kept)))
+      } catch {
+        return
+      }
+    },
+    [key],
+  )
+  return [dirs, set]
+}

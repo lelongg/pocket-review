@@ -12,7 +12,7 @@ import { groupThreads, sortFiles } from './model'
 import { parseLineFocus } from './openAt'
 import { formatRange, parseRange, useRangeFiles, useResolvedSpan, type RangeSpec } from './range'
 import { RangeScope } from './RangeScope'
-import { useSidebarPref, useWrapPref } from './prefs'
+import { useCollapsedDirs, useSidebarPref, useWrapPref } from './prefs'
 import { useMediaQuery, WIDE } from '../../lib/landscape'
 import { useFilesHotkeys } from './hotkeys'
 import { ArrowRight } from './icons'
@@ -44,6 +44,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
   const [wrap, toggleWrap] = useWrapPref()
   const wide = useMediaQuery(WIDE)
   const [sideOpen, toggleSide] = useSidebarPref()
+  const [collapsed, setCollapsed] = useCollapsedDirs(`${prRef.owner}/${prRef.repo}#${prRef.number}`)
   const autoOpened = useRef(false)
   const [filter, setFilter] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -233,6 +234,8 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
       scope={scope}
       activePath={sidebar && index >= 0 ? files[index].filename : undefined}
       sidebar={sidebar}
+      collapsed={collapsed}
+      onCollapsed={setCollapsed}
     />
   )
 

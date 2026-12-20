@@ -31,6 +31,8 @@ export function FileList({
   scope,
   activePath,
   sidebar,
+  collapsed,
+  onCollapsed,
 }: {
   files: PullFile[]
   viewed: ViewedMap | undefined
@@ -44,6 +46,8 @@ export function FileList({
   scope?: ReactNode
   activePath?: string
   sidebar?: boolean
+  collapsed: Set<string>
+  onCollapsed: (next: Set<string>) => void
 }) {
   const activeRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -56,7 +60,6 @@ export function FileList({
   )
 
   const [hideViewed, setHideViewed] = useState(readHide)
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const q = filter.trim().toLowerCase()
 
   const tree = useMemo(() => {
@@ -91,15 +94,15 @@ export function FileList({
     return out
   }, [tree])
   const allCollapsed = dirPaths.length > 0 && dirPaths.every((p) => collapsed.has(p))
-  const toggleAll = () => setCollapsed(allCollapsed ? new Set() : new Set(dirPaths))
+  const toggleAll = () =>
+    onCollapsed(allCollapsed ? new Set([...collapsed].filter((p) => !dirPaths.includes(p))) : new Set([...collapsed, ...dirPaths]))
 
-  const toggleDir = (path: string) =>
-    setCollapsed((cur) => {
-      const next = new Set(cur)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
-      return next
-    })
+  const toggleDir = (path: string) => {
+    const next = new Set(collapsed)
+    if (next.has(path)) next.delete(path)
+    else next.add(path)
+    onCollapsed(next)
+  }
 
   const fileRow = ({ file, index }: TreeFile, depth: number) => {
     const state = viewed?.[file.filename]

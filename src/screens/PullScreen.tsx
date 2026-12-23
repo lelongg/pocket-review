@@ -12,6 +12,7 @@ import { SubmitReviewSheet } from '../review/SubmitReviewSheet'
 import { usePendingReview } from '../review/store'
 import { CiTab } from './ci/CiTab'
 import { useCi } from './ci/api'
+import { usePrefetchOpened } from '../offline/prefetch'
 import { FilesTab } from './files/FilesTab'
 import { ActionBar } from './pull/ActionBar'
 import { ActivityTab } from './pull/ActivityTab'
@@ -49,6 +50,7 @@ export function PullScreen() {
   const tab: Tab = sub.startsWith('files') ? 'files' : sub.startsWith('activity') ? 'activity' : sub.startsWith('checks') ? 'checks' : 'overview'
   const pull = usePull(prRef)
   const pr = pull.data
+  usePrefetchOpened(prRef, pr?.head.sha)
   const pending = usePendingReview(prRef).comments.length
   const [headerRef, headerHeight] = useHeaderHeight()
   const [reviewOpen, setReviewOpen] = useState(false)

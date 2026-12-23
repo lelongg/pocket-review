@@ -155,7 +155,10 @@ export function Inbox() {
   const empty = EMPTY[filters.me]
   const narrowed = !!filters.text.trim() || activeCount(filters) - (filters.me !== 'any' ? 1 : 0) - (filters.state !== 'all' ? 1 : 0) > 0 || !empty
   const review = shown.find((v) => v.filters.me === 'review' && v.filters.state === 'open')
-  usePrefetchPulls(review ? tabs[review.id]?.data?.pulls : undefined)
+  const mine = shown.find((v) => v.filters.me === 'author' && v.filters.state === 'open')
+  const toReview = review && tabs[review.id]?.data?.pulls
+  const own = mine && tabs[mine.id]?.data?.pulls
+  usePrefetchPulls(toReview, own)
 
   const moveRow = (dir: 1 | -1) => {
     const rows = Array.from(document.querySelectorAll<HTMLAnchorElement>('.inbox-list a.inbox-row'))

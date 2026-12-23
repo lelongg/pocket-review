@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { invalidatePull, setThreadResolved, type ReviewThread } from '../../api/pull'
+import { invalidatePull, type ReviewThread } from '../../api/pull'
 import type { PrRef } from '../../api/types'
 import { Icon } from '../../components/Icon'
 import { submit } from '../../offline/outbox'
@@ -21,10 +21,11 @@ export function ThreadCard({ prRef, thread, prAuthor }: { prRef: PrRef; thread: 
   const line = thread.line ?? thread.originalLine
 
   const resolve = useMutation({
-    mutationFn: () => setThreadResolved(thread.id, !thread.isResolved),
-    onSuccess: () => {
+    mutationFn: () =>
+      submit({ kind: 'thread', ref: prRef, path: '', body: {}, text: '', thread: { id: thread.id, resolved: !thread.isResolved } }),
+    onSuccess: (res) => {
       if (!thread.isResolved) setExpanded(false)
-      return invalidatePull(qc, prRef)
+      if (!res.queued) return invalidatePull(qc, prRef)
     },
   })
   const send = useMutation({

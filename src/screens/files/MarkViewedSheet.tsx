@@ -28,7 +28,7 @@ export function MarkViewedSheet({
   const moved = !!head && !pr.head.sha.startsWith(head)
 
   const mark = () =>
-    setViewed.mutate({ paths: found, viewed: true }, { onSuccess: () => onDone(`${plural(found.length)} marked as viewed`) })
+    setViewed.mutate({ paths: found, viewed: true }, { onSuccess: (res) => onDone(res.queued ? `${plural(found.length)} will be marked as viewed once online` : `${plural(found.length)} marked as viewed`) })
 
   return (
     <BottomSheet open onClose={() => onDone()} title={`Mark ${plural(found.length)} as viewed?`}>

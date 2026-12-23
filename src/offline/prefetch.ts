@@ -1,7 +1,7 @@
 import { onlineManager, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { InboxPull } from '../api/inbox'
-import { issueCommentsQuery, pullQuery, reviewsQuery, reviewThreadsQuery, type FullPull } from '../api/pull'
+import { commitsQuery, issueCommentsQuery, pullQuery, reviewsQuery, reviewThreadsQuery, type FullPull } from '../api/pull'
 import type { PrRef, PullFile } from '../api/types'
 import { filesQuery, reviewCommentsQuery, viewedQuery } from '../screens/files/api'
 import { contentOptions, fileSources } from '../screens/files/content'
@@ -68,17 +68,61 @@ async function warmPull(qc: QueryClient, ref: PrRef, withContent: boolean) {
     fresh(qc, reviewThreadsQuery(ref)),
     fresh(qc, issueCommentsQuery(ref)),
     fresh(qc, reviewsQuery(ref)),
+    fresh(qc, commitsQuery(ref)),
     fresh(qc, viewedQuery(ref)),
   ].map((p) => p.catch(() => undefined)))
-  if (!withContent || pr.state !== 'open') return
+  if (withContent && pr.state === 'open') await warmContents(qc, pr, files.slice(0, MAX_FILES))
+}
+
+async function warmContents(qc: QueryClient, pr: FullPull, files: PullFile[], onProgress?: (done: number, total: number) => void) {
   const blobs: ReturnType<typeof contentOptions>[] = []
-  for (const f of files.slice(0, MAX_FILES)) {
+  for (const f of files) {
     if (!f.patch || f.changes > MAX_FILE_CHANGES) continue
     const { head, base } = fileSources(pr, f)
     if (head) blobs.push(contentOptions(head))
     if (base && f.deletions > 0) blobs.push(contentOptions(base))
   }
-  await pool(blobs, (b) => warmBlob(qc, b))
+  let done = 0
+  let failed = 0
+  await pool(blobs, async (b) => {
+    try {
+      await warmBlob(qc, b)
+    } catch {
+      failed++
+    }
+    onProgress?.(++done, blobs.length)
+  })
+  return failed + blobs.length - done
+}
+
+const PERSIST_DELAY = 1000
+
+export type SaveState = { state: 'idle' | 'error' | 'saved' } | { state: 'saving'; done: number; total: number }
+
+export function useSavePull(ref: PrRef): [SaveState, () => Promise<void>] {
+  const qc = useQueryClient()
+  const [state, setState] = useState<SaveState>({ state: 'idle' })
+  const save = useCallback(async () => {
+    setState({ state: 'saving', done: 0, total: 0 })
+    try {
+      const [pr, files] = await Promise.all([
+        fresh(qc, pullQuery(ref)) as Promise<FullPull>,
+        fresh(qc, filesQuery(ref)) as Promise<PullFile[]>,
+        fresh(qc, reviewCommentsQuery(ref)),
+        fresh(qc, reviewThreadsQuery(ref)),
+        fresh(qc, issueCommentsQuery(ref)),
+        fresh(qc, reviewsQuery(ref)),
+        fresh(qc, commitsQuery(ref)),
+        fresh(qc, viewedQuery(ref)),
+      ])
+      const missing = await warmContents(qc, pr, files, (done, total) => setState({ state: 'saving', done, total }))
+      await new Promise((r) => window.setTimeout(r, PERSIST_DELAY))
+      setState({ state: missing ? 'error' : 'saved' })
+    } catch {
+      setState({ state: 'error' })
+    }
+  }, [qc, ref])
+  return [state, save]
 }
 
 let running = false
@@ -110,11 +154,23 @@ export async function prefetchPulls(qc: QueryClient, pulls: InboxPull[]) {
   }
 }
 
-export function usePrefetchPulls(pulls: InboxPull[] | undefined) {
+export function usePrefetchPulls(toReview: InboxPull[] | undefined, own: InboxPull[] | undefined) {
   const qc = useQueryClient()
   useEffect(() => {
-    if (!pulls?.length) return
+    const pulls = [...new Map([...(toReview ?? []), ...(own ?? [])].map((p) => [p.id, p])).values()]
+    if (!pulls.length) return
     const t = window.setTimeout(() => void prefetchPulls(qc, pulls), 1500)
     return () => window.clearTimeout(t)
-  }, [qc, pulls])
+  }, [qc, toReview, own])
+}
+
+export function usePrefetchOpened(ref: PrRef, headSha: string | undefined) {
+  const qc = useQueryClient()
+  useEffect(() => {
+    if (!headSha) return
+    const t = window.setTimeout(() => {
+      if (onlineManager.isOnline()) void warmPull(qc, ref, !saveData()).catch(() => undefined)
+    }, 1500)
+    return () => window.clearTimeout(t)
+  }, [qc, ref, headSha])
 }

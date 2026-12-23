@@ -1,10 +1,17 @@
 import { onlineManager, type QueryClient } from '@tanstack/react-query'
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { GitHubError, rest, restAll } from '../api/client'
-import type { PrRef } from '../api/types'
+import { setThreadResolved, type ReviewThread } from '../api/pull'
+import type { PrRef, PullFile } from '../api/types'
+import { sendViewed } from '../api/viewed'
 import { isNetworkError, reportNetworkError } from './network'
 
-export type OutboxKind = 'issue-comment' | 'reply' | 'review-comment' | 'review'
+export type OutboxKind = 'issue-comment' | 'reply' | 'review-comment' | 'review' | 'viewed' | 'thread'
+
+export interface ViewedMark {
+  viewed: boolean
+  sha?: string
+}
 
 export interface RestoreComment {
   path: string
@@ -23,6 +30,8 @@ export interface OutboxRequest {
   text: string
   event?: 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES'
   restore?: { comments?: RestoreComment[]; summary?: string }
+  viewed?: { pullId: string; marks: Record<string, ViewedMark> }
+  thread?: { id: string; resolved: boolean }
 }
 
 export interface OutboxItem extends OutboxRequest {
@@ -33,6 +42,7 @@ export interface OutboxItem extends OutboxRequest {
   sendingAt?: number
   uncertain?: boolean
   error?: string
+  outdated?: boolean
 }
 
 const KEY = 'pocket-review.outbox'
@@ -75,6 +85,28 @@ function patch(id: string, p: Partial<OutboxItem>) {
 function drop(id: string) {
   items = read()
   commit(items.filter((i) => i.id !== id))
+}
+
+const samePull = (a: PrRef, b: PrRef) =>
+  a.number === b.number && `${a.owner}/${a.repo}`.toLowerCase() === `${b.owner}/${b.repo}`.toLowerCase()
+
+function withoutSuperseded(list: OutboxItem[], req: OutboxRequest): OutboxItem[] {
+  if (req.thread) return list.filter((i) => i.state === 'sending' || i.thread?.id !== req.thread!.id)
+  if (!req.viewed) return list
+  const paths = req.viewed.marks
+  return list.flatMap((i) => {
+    if (!i.viewed || i.state === 'sending' || !samePull(i.ref, req.ref)) return [i]
+    const marks = Object.fromEntries(Object.entries(i.viewed.marks).filter(([p]) => !(p in paths)))
+    return Object.keys(marks).length ? [{ ...i, viewed: { ...i.viewed, marks } }] : []
+  })
+}
+
+function enqueue(item: OutboxItem) {
+  const list = withoutSuperseded(read(), item)
+  const same = item.viewed && list.find((i) => i.viewed && i.state === 'queued' && i.author === item.author && samePull(i.ref, item.ref))
+  if (!item.viewed || !same?.viewed) return commit([...list, item])
+  const viewed = { ...item.viewed, marks: { ...same.viewed.marks, ...item.viewed.marks } }
+  commit(list.map((i) => (i === same ? { ...i, createdAt: item.createdAt, viewed } : i)))
 }
 
 function newId(): string {
@@ -131,6 +163,53 @@ async function alreadyPosted(item: OutboxItem): Promise<boolean> {
   return reviews.some((r) => r.state === state && mine(r.user?.login, r.submitted_at, r.body))
 }
 
+async function send<T>(item: OutboxRequest): Promise<T> {
+  if (item.thread) return (await setThreadResolved(item.thread.id, item.thread.resolved)) as T
+  if (!item.viewed) return rest<T>(item.path, { method: 'POST', body: item.body })
+  const { pullId, marks } = item.viewed
+  for (const viewed of [true, false]) {
+    const paths = Object.keys(marks).filter((p) => marks[p].viewed === viewed)
+    if (paths.length) await sendViewed(pullId, paths, viewed)
+  }
+  return undefined as T
+}
+
+async function splitOutdated(item: OutboxItem) {
+  const current: Record<string, ViewedMark> = {}
+  const outdated: Record<string, ViewedMark> = {}
+  if (!item.viewed) return { current, outdated }
+  const { owner, repo, number } = item.ref
+  const files = await restAll<PullFile>(`/repos/${owner}/${repo}/pulls/${number}/files`, 30)
+  const shas = new Map(files.map((f) => [f.filename, f.sha]))
+  for (const [path, mark] of Object.entries(item.viewed.marks)) {
+    if (!shas.has(path)) continue
+    if (mark.viewed && mark.sha && mark.sha !== shas.get(path)) outdated[path] = mark
+    else current[path] = mark
+  }
+  return { current, outdated }
+}
+
+function applyToCache(item: OutboxRequest) {
+  const key = ['pull', item.ref.owner, item.ref.repo, item.ref.number]
+  if (item.viewed) client?.setQueryData<ViewedStates>([...key, 'viewed'], (m) => m && withPendingViewed(m, [item]))
+  if (item.thread) client?.setQueryData<ReviewThread[]>([...key, 'review-threads'], (t) => t && withPendingThreads(t, [item]))
+}
+
+async function deliverViewed(item: OutboxItem) {
+  const { current, outdated } = await splitOutdated(item)
+  const sent = { ...item, viewed: { ...item.viewed!, marks: current } }
+  await send(sent)
+  applyToCache(sent)
+  const n = Object.keys(outdated).length
+  if (!n) return drop(item.id)
+  patch(item.id, {
+    state: 'failed',
+    outdated: true,
+    error: `${n === 1 ? 'this file has' : 'these files have'} changed since you viewed ${n === 1 ? 'it' : 'them'}, so not marked as viewed`,
+    viewed: { ...item.viewed!, marks: outdated },
+  })
+}
+
 function retryable(e: unknown): boolean {
   return isNetworkError(e) || (e instanceof GitHubError && (e.status >= 500 || e.status === 429))
 }
@@ -147,7 +226,7 @@ async function deliver(item: OutboxItem): Promise<'sent' | 'retry' | 'failed'> {
   }
   inFlight.add(item.id)
   try {
-    if (item.uncertain || item.state === 'sending') {
+    if (!item.viewed && !item.thread && (item.uncertain || item.state === 'sending')) {
       if (await alreadyPosted(item)) {
         drop(item.id)
         refresh(item.ref)
@@ -155,8 +234,12 @@ async function deliver(item: OutboxItem): Promise<'sent' | 'retry' | 'failed'> {
       }
     }
     patch(item.id, { state: 'sending', sendingAt: Date.now(), uncertain: false, error: undefined })
-    await rest(item.path, { method: 'POST', body: item.body })
-    drop(item.id)
+    if (item.viewed) await deliverViewed(item)
+    else {
+      await send(item)
+      applyToCache(item)
+      drop(item.id)
+    }
     refresh(item.ref)
     return 'sent'
   } catch (e) {
@@ -207,14 +290,15 @@ export type SubmitResult<T> = { queued: false; result: T } | { queued: true }
 export async function submit<T = unknown>(req: OutboxRequest): Promise<SubmitResult<T>> {
   const item: OutboxItem = { ...req, id: newId(), createdAt: Date.now(), author: viewerLogin(), state: 'queued' }
   if (!onlineManager.isOnline()) {
-    commit([...read(), item])
+    enqueue(item)
     return { queued: true }
   }
   return withLock(async () => {
-    commit([...read(), { ...item, state: 'sending', sendingAt: Date.now() }])
+    commit([...withoutSuperseded(read(), item), { ...item, state: 'sending', sendingAt: Date.now() }])
     inFlight.add(item.id)
     try {
-      const result = await rest<T>(req.path, { method: 'POST', body: req.body })
+      const result = await send<T>(req)
+      applyToCache(req)
       drop(item.id)
       return { queued: false as const, result }
     } catch (e) {
@@ -266,4 +350,43 @@ const snapshot = () => items
 
 export function useOutbox(): OutboxItem[] {
   return useSyncExternalStore(subscribe, snapshot, snapshot)
+}
+
+type ViewedStates = Record<string, 'VIEWED' | 'UNVIEWED' | 'DISMISSED'>
+
+function withPendingViewed(states: ViewedStates, pending: OutboxRequest[]): ViewedStates {
+  const next = { ...states }
+  for (const i of pending)
+    for (const [path, mark] of Object.entries(i.viewed?.marks ?? {})) next[path] = mark.viewed ? 'VIEWED' : 'UNVIEWED'
+  return next
+}
+
+function withPendingThreads(threads: ReviewThread[], pending: OutboxRequest[]): ReviewThread[] {
+  const resolved = new Map(pending.flatMap((i) => (i.thread ? [[i.thread.id, i.thread.resolved] as const] : [])))
+  return threads.map((t) => {
+    const r = resolved.get(t.id)
+    return r === undefined ? t : { ...t, isResolved: r, viewerCanResolve: !r, viewerCanUnresolve: r }
+  })
+}
+
+function usePending(ref: PrRef, kind: 'viewed' | 'thread'): OutboxItem[] {
+  const all = useOutbox()
+  const { owner, repo, number } = ref
+  return useMemo(
+    () =>
+      all
+        .filter((i) => i.kind === kind && i.state !== 'failed' && samePull(i.ref, { owner, repo, number }))
+        .sort((a, b) => a.createdAt - b.createdAt),
+    [all, kind, owner, repo, number],
+  )
+}
+
+export function usePendingViewed(ref: PrRef, states: ViewedStates | undefined): ViewedStates | undefined {
+  const pending = usePending(ref, 'viewed')
+  return useMemo(() => (pending.length ? withPendingViewed(states ?? {}, pending) : states), [states, pending])
+}
+
+export function usePendingThreads(ref: PrRef, threads: ReviewThread[] | undefined): ReviewThread[] | undefined {
+  const pending = usePending(ref, 'thread')
+  return useMemo(() => (threads && pending.length ? withPendingThreads(threads, pending) : threads), [threads, pending])
 }

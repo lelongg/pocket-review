@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { convertToDraft, invalidatePull, markReady, setPullState, type FullPull } from '../../api/pull'
 import type { PrRef } from '../../api/types'
 import { BottomSheet } from '../../components/BottomSheet'
+import { useSavePull } from '../../offline/prefetch'
 import { Icon, type IconName } from '../../components/Icon'
 import './MoreSheet.css'
 
@@ -51,6 +52,13 @@ export function MoreSheet({ prRef, pr, open, onClose, onLabels }: { prRef: PrRef
     }
   }
 
+  const [saved, save] = useSavePull(prRef)
+  const saveLabel = {
+    idle: 'Save for offline',
+    saving: saved.state === 'saving' && saved.total ? `Saving… ${saved.done}/${saved.total}` : 'Saving…',
+    saved: 'Saved for offline',
+    error: 'Partly saved, tap to retry',
+  }[saved.state]
   const isOpen = pr.state === 'open' && !pr.merged
   return (
     <BottomSheet
@@ -63,6 +71,7 @@ export function MoreSheet({ prRef, pr, open, onClose, onLabels }: { prRef: PrRef
       <div className="more-list">
         <Action icon="external" label="Open on GitHub" href={pr.html_url} onClick={onClose} />
         <Action icon={copied ? 'check' : 'copy'} label={copied ? 'Link copied' : 'Copy link'} onClick={copy} />
+        <Action icon={saved.state === 'saved' ? 'check' : 'refresh'} label={saveLabel} onClick={() => void save()} disabled={saved.state === 'saving'} />
         <Action icon="tag" label={pr.labels.length ? `Labels (${pr.labels.length})` : 'Add labels'} onClick={onLabels} />
         <Action
           icon="refresh"

@@ -8,6 +8,7 @@ import { SubmitReviewSheet } from '../../review/SubmitReviewSheet'
 import { useFiles, useReviewComments, useSetViewed, useViewedStates } from './api'
 import { FileList } from './FileList'
 import { FileReader } from './FileReader'
+import { MarkViewedSheet } from './MarkViewedSheet'
 import { groupThreads, sortFiles } from './model'
 import { parseLineFocus } from './openAt'
 import { formatRange, parseRange, useRangeFiles, useResolvedSpan, type RangeSpec } from './range'
@@ -103,6 +104,23 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         },
         { replace: true },
       ),
+    [setParams],
+  )
+
+  const toMark = useMemo(() => [...new Set(params.getAll('mark'))], [params])
+  const closeMark = useCallback(
+    (message?: string) => {
+      if (message) setNotice(message)
+      setParams(
+        (p) => {
+          const n = new URLSearchParams(p)
+          n.delete('mark')
+          n.delete('head')
+          return n
+        },
+        { replace: true },
+      )
+    },
     [setParams],
   )
 
@@ -208,7 +226,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
   }
 
   useFilesHotkeys({
-    enabled: !sheetOpen,
+    enabled: !sheetOpen && !toMark.length,
     reading: index >= 0,
     onPrev: () => index > 0 && go(index - 1, 'prev'),
     onNext: () => (index < 0 ? go(nextUnviewed >= 0 ? nextUnviewed : 0, null) : index < files.length - 1 && go(index + 1, 'next')),
@@ -343,6 +361,9 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         <div className="files-notice" role="status" onClick={() => setNotice(null)}>
           {notice}
         </div>
+      )}
+      {toMark.length > 0 && filesQ.data && (
+        <MarkViewedSheet prRef={prRef} pr={pr} files={filesQ.data} paths={toMark} head={params.get('head')} onDone={closeMark} />
       )}
       <SubmitReviewSheet prRef={prRef} pr={pr} open={sheetOpen} onClose={() => setSheetOpen(false)} />
       {nav.sheet}

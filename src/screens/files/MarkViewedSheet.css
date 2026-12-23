@@ -1,0 +1,43 @@
+.mark-hint {
+  margin: 4px 0 8px;
+  font-size: 14px;
+}
+
+.mark-warning {
+  margin: 0 0 8px;
+  color: var(--warning);
+  font-size: 14px;
+}
+
+.mark-error {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.mark-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.mark-list li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.mark-actions {
+  position: sticky;
+  bottom: -16px;
+  display: flex;
+  gap: 8px;
+  margin: 0 -16px -16px;
+  padding: 12px 16px 16px;
+  background: var(--bg-raised);
+}
+
+.mark-actions .btn {
+  flex: 1;
+}

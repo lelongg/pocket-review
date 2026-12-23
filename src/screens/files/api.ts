@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { graphql, restAll } from '../../api/client'
 import type { PrRef, PullFile, PullRequest, ReviewComment } from '../../api/types'
-import { submit } from '../../offline/outbox'
+import { submit, usePendingViewed } from '../../offline/outbox'
 import type { Side } from '../../review/store'
 
 export type ViewedState = 'VIEWED' | 'UNVIEWED' | 'DISMISSED'
@@ -69,32 +69,37 @@ export function viewedQuery(ref: PrRef) {
 }
 
 export function useViewedStates(ref: PrRef) {
-  return useQuery(viewedQuery(ref))
-}
-
-const BATCH = 50
-
-function markMutation(paths: string[], viewed: boolean) {
-  const op = viewed ? 'markFileAsViewed' : 'unmarkFileAsViewed'
-  const vars = paths.map((_, i) => `$p${i}: String!`).join(', ')
-  const fields = paths.map((_, i) => `m${i}: ${op}(input: { pullRequestId: $id, path: $p${i} }) { clientMutationId }`).join(' ')
-  return `mutation($id: ID!, ${vars}) { ${fields} }`
-}
-
-async function sendViewed(id: string, paths: string[], viewed: boolean) {
-  for (let i = 0; i < paths.length; i += BATCH) {
-    const chunk = paths.slice(i, i + BATCH)
-    const vars: Record<string, unknown> = { id }
-    chunk.forEach((p, j) => (vars[`p${j}`] = p))
-    await graphql(markMutation(chunk, viewed), vars)
-  }
+  const q = useQuery(viewedQuery(ref))
+  return { data: usePendingViewed(ref, q.data) }
 }
 
 export function useSetViewed(ref: PrRef, pr: PullRequest) {
   const qc = useQueryClient()
   const k = key(ref, 'viewed')
+  const undo = (ctx: { prev?: ViewedMap; paths: string[] } | undefined) => {
+    if (!ctx?.prev) return
+    const prev = ctx.prev
+    qc.setQueryData<ViewedMap>(k, (m) => {
+      const next = { ...m }
+      for (const p of ctx.paths) {
+        if (prev[p]) next[p] = prev[p]
+        else delete next[p]
+      }
+      return next
+    })
+  }
   return useMutation({
-    mutationFn: ({ paths, viewed }: { paths: string[]; viewed: boolean }) => sendViewed(pr.node_id, paths, viewed),
+    mutationFn: ({ paths, viewed }: { paths: string[]; viewed: boolean }) => {
+      const shas = new Map(qc.getQueryData<PullFile[]>(key(ref, 'files'))?.map((f) => [f.filename, f.sha]))
+      return submit({
+        kind: 'viewed',
+        ref,
+        path: '',
+        body: {},
+        text: '',
+        viewed: { pullId: pr.node_id, marks: Object.fromEntries(paths.map((p) => [p, { viewed, sha: shas.get(p) }])) },
+      })
+    },
     onMutate: async ({ paths, viewed }) => {
       await qc.cancelQueries({ queryKey: k })
       const prev = qc.getQueryData<ViewedMap>(k)
@@ -102,17 +107,9 @@ export function useSetViewed(ref: PrRef, pr: PullRequest) {
       qc.setQueryData<ViewedMap>(k, (m) => ({ ...m, ...Object.fromEntries(paths.map((p) => [p, state])) }))
       return { prev, paths }
     },
-    onError: (_e, _v, ctx) => {
-      if (!ctx?.prev) return
-      const prev = ctx.prev
-      qc.setQueryData<ViewedMap>(k, (m) => {
-        const next = { ...m }
-        for (const p of ctx.paths) {
-          if (prev[p]) next[p] = prev[p]
-          else delete next[p]
-        }
-        return next
-      })
+    onError: (_e, _v, ctx) => undo(ctx),
+    onSuccess: (res, _v, ctx) => {
+      if (res.queued) undo(ctx)
     },
   })
 }

@@ -4,6 +4,7 @@ import type { IssueComment, PrRef, Review } from '../../api/types'
 import { Avatar } from '../../components/Avatar'
 import { ErrorBox } from '../../components/ErrorBox'
 import { Icon } from '../../components/Icon'
+import { usePendingThreads } from '../../offline/outbox'
 import { relativeTime } from '../../lib/time'
 import { ThreadCard } from './ThreadCard'
 import { TimelineComment } from './TimelineComment'
@@ -21,6 +22,8 @@ const REVIEW_BADGE: Record<string, { text: string; cls: string; icon: 'check' | 
   COMMENTED: { text: 'Reviewed', cls: 'pill-reviewed', icon: 'comment' },
   DISMISSED: { text: 'Dismissed', cls: 'tl-pill-muted', icon: 'eye' },
 }
+
+const NO_THREADS: ReviewThread[] = []
 
 function buildTimeline(comments: IssueComment[], reviews: Review[], threads: ReviewThread[], commits: Commit[]): Item[] {
   const items: Item[] = []
@@ -107,16 +110,17 @@ export function ActivityTab({ prRef, pr }: { prRef: PrRef; pr: FullPull }) {
   const comments = useIssueComments(prRef)
   const reviews = useReviews(prRef)
   const threads = useReviewThreads(prRef)
+  const threadList = usePendingThreads(prRef, threads.data) ?? NO_THREADS
   const commits = useCommits(prRef)
   const queries = [comments, reviews, threads, commits]
 
   const items = useMemo(
-    () => buildTimeline(comments.data ?? [], reviews.data ?? [], threads.data ?? [], commits.data ?? []),
-    [comments.data, reviews.data, threads.data, commits.data],
+    () => buildTimeline(comments.data ?? [], reviews.data ?? [], threadList, commits.data ?? []),
+    [comments.data, reviews.data, threadList, commits.data],
   )
 
-  const unresolved = (threads.data ?? []).filter((t) => !t.isResolved).length
-  const resolved = (threads.data ?? []).length - unresolved
+  const unresolved = threadList.filter((t) => !t.isResolved).length
+  const resolved = threadList.length - unresolved
 
   if (queries.some((q) => q.isPending) && !queries.some((q) => q.isError)) return <ActivitySkeleton />
 

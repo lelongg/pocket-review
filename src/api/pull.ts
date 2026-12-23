@@ -108,11 +108,12 @@ export function useReviews(ref: PrRef) {
   return useQuery(reviewsQuery(ref))
 }
 
+export function commitsQuery(ref: PrRef) {
+  return { queryKey: pullKey(ref, 'commit-list'), queryFn: () => restAll<Commit>(`${base(ref)}/pulls/${ref.number}/commits`, 3) }
+}
+
 export function useCommits(ref: PrRef) {
-  return useQuery({
-    queryKey: pullKey(ref, 'commit-list'),
-    queryFn: () => restAll<Commit>(`${base(ref)}/pulls/${ref.number}/commits`, 3),
-  })
+  return useQuery(commitsQuery(ref))
 }
 
 export function issueCommentsQuery(ref: PrRef) {

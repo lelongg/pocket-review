@@ -7,6 +7,8 @@ const LABEL: Record<OutboxItem['kind'], string> = {
   reply: 'Reply',
   'review-comment': 'Line comment',
   review: 'Review',
+  viewed: 'Viewed files',
+  thread: 'Conversation',
 }
 
 const EVENT: Record<string, string> = { COMMENT: 'comment', APPROVE: 'approve', REQUEST_CHANGES: 'request changes' }
@@ -55,6 +57,8 @@ export function OutboxList({ items, onNavigate }: { items: OutboxItem[]; onNavig
               <span className="outbox-kind">
                 {LABEL[item.kind]}
                 {item.kind === 'review' && item.event ? ` · ${EVENT[item.event]}` : ''}
+                {item.thread ? ` · ${item.thread.resolved ? 'resolve' : 'unresolve'}` : ''}
+                {item.viewed ? ` · ${Object.keys(item.viewed.marks).length}` : ''}
                 {item.kind === 'review' && comments ? ` · ${comments} comment${comments === 1 ? '' : 's'}` : ''}
               </span>
               <Link className="outbox-pr" to={`/${owner}/${repo}/pull/${number}`} onClick={onNavigate}>
@@ -62,9 +66,10 @@ export function OutboxList({ items, onNavigate }: { items: OutboxItem[]; onNavig
               </Link>
             </div>
             {item.text && <div className="outbox-text">{item.text}</div>}
+            {item.viewed && <div className="outbox-text">{Object.keys(item.viewed.marks).map((p) => p.slice(p.lastIndexOf('/') + 1)).join(', ')}</div>}
             <div className="outbox-status">{status(item)}</div>
             <div className="outbox-actions">
-              {item.state === 'failed' && (
+              {item.state === 'failed' && !item.outdated && (
                 <button className="btn" onClick={() => retryItem(item.id)}>
                   Retry
                 </button>

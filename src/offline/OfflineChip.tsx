@@ -7,7 +7,7 @@ import './OfflineChip.css'
 
 export function OfflineChip() {
   const online = useOnline()
-  const items = useOutbox()
+  const items = useOutbox().filter((i) => i.state !== 'sending' || (!i.viewed && !i.thread))
   const [open, setOpen] = useState(false)
   if (online && !items.length) return null
   const failed = items.filter((i) => i.state === 'failed').length
@@ -27,8 +27,8 @@ export function OfflineChip() {
         <div className="outbox">
           <p className="outbox-intro">
             {online
-              ? 'Comments and reviews waiting to reach GitHub.'
-              : 'No connection. You are reading saved data. Comments and reviews you send are kept here and go out as soon as the network is back.'}
+              ? 'Waiting to reach GitHub.'
+              : 'No connection. You are reading saved data. Comments, reviews, viewed files and resolved conversations are kept here and go out as soon as the network is back.'}
           </p>
           <OutboxList items={items} onNavigate={() => setOpen(false)} />
         </div>

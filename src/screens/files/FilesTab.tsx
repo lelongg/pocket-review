@@ -13,6 +13,7 @@ import { groupThreads, sortFiles } from './model'
 import { parseLineFocus } from './openAt'
 import { formatRange, parseRange, useRangeFiles, useResolvedSpan, type RangeSpec } from './range'
 import { RangeScope } from './RangeScope'
+import { TreeOverlay } from './TreeOverlay'
 import { useCollapsedDirs, useSidebarPref, useWrapPref } from './prefs'
 import { useMediaQuery, WIDE } from '../../lib/landscape'
 import { useFilesHotkeys } from './hotkeys'
@@ -72,6 +73,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
 
   const selected = params.get('file')
   const index = selected ? files.findIndex((f) => f.filename === selected) : -1
+  const treeOpen = !wide && index >= 0 && params.has('tree')
   const lineParam = params.get('line')
   const sideParam = params.get('side')
   const focus = useMemo(() => parseLineFocus(lineParam, sideParam), [lineParam, sideParam])
@@ -98,6 +100,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
           if (v) n.set('range', v)
           else n.delete('range')
           n.delete('file')
+          n.delete('tree')
           n.delete('line')
           n.delete('side')
           return n
@@ -143,11 +146,13 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         listScroll.current = window.scrollY
         pushed.current = true
       }
+      if (treeOpen) pushed.current = false
       setDirection(dir)
       setParams(
         (p) => {
           const n = new URLSearchParams(p)
           n.set('file', f.filename)
+          n.delete('tree')
           n.delete('line')
           n.delete('side')
           return n
@@ -155,7 +160,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         { replace: !fromList },
       )
     },
-    [files, index, setParams, wide],
+    [files, index, setParams, wide, treeOpen],
   )
 
   const toList = useCallback(() => {
@@ -169,11 +174,40 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
       (p) => {
         const n = new URLSearchParams(p)
         n.delete('file')
+        n.delete('tree')
         return n
       },
       { replace: true },
     )
   }, [navigate, setParams, wide, sideOpen, toggleSide])
+
+  const treePushed = useRef(false)
+  const openTree = useCallback(() => {
+    treePushed.current = true
+    setParams((p) => {
+      const n = new URLSearchParams(p)
+      n.set('tree', '1')
+      n.delete('line')
+      n.delete('side')
+      return n
+    })
+  }, [setParams])
+
+  const closeTree = useCallback(() => {
+    if (treePushed.current) {
+      treePushed.current = false
+      navigate(-1)
+      return
+    }
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p)
+        n.delete('tree')
+        return n
+      },
+      { replace: true },
+    )
+  }, [navigate, setParams])
 
   const nextUnviewed = files.findIndex((f) => viewed?.[f.filename] !== 'VIEWED')
 
@@ -232,7 +266,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
     onNext: () => (index < 0 ? go(nextUnviewed >= 0 ? nextUnviewed : 0, null) : index < files.length - 1 && go(index + 1, 'next')),
     onViewedNext: () => index >= 0 && viewedNext(),
     onToggleViewed: () => index >= 0 && setViewed(files[index].filename, viewed?.[files[index].filename] !== 'VIEWED'),
-    onList: () => (wide ? toggleSide() : index >= 0 && toList()),
+    onList: () => (wide ? toggleSide() : index >= 0 && (treeOpen ? closeTree() : openTree())),
     onReview: () => setSheetOpen(true),
     onWrap: toggleWrap,
     rootRef,
@@ -244,13 +278,13 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
       viewed={viewed}
       filter={filter}
       onFilter={setFilter}
-      onOpen={(i) => go(i, null)}
+      onOpen={(i) => (treeOpen && i === index ? closeTree() : go(i, null))}
       onSetViewed={setViewed}
       commentCounts={commentCounts}
       pendingCount={review.comments.length}
       onOpenReview={() => setSheetOpen(true)}
       scope={scope}
-      activePath={sidebar && index >= 0 ? files[index].filename : undefined}
+      activePath={index >= 0 ? files[index].filename : undefined}
       sidebar={sidebar}
       collapsed={collapsed}
       onCollapsed={setCollapsed}
@@ -323,7 +357,17 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         </div>
       </div>
     )
-  else if (index >= 0) content = reader()
+  else if (index >= 0)
+    content = (
+      <>
+        {reader()}
+        {treeOpen && (
+          <TreeOverlay current={files[index].filename} onClose={closeTree}>
+            {list(false)}
+          </TreeOverlay>
+        )}
+      </>
+    )
   else content = list(false)
 
   function reader() {
@@ -338,7 +382,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         onSetViewed={setViewed}
         onGo={(i) => go(i, i < index ? 'prev' : 'next')}
         onViewedNext={viewedNext}
-        onList={wide ? toggleSide : toList}
+        onList={wide ? toggleSide : openTree}
         inlineActions={wide}
         listLabel={wide ? (sideOpen ? 'Hide file tree' : 'Show file tree') : undefined}
         wrap={wrap}

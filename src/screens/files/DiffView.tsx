@@ -882,7 +882,6 @@ export function DiffView({
           <button
             type="button"
             className="btn btn-primary sel-comment"
-            onPointerDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}
             onClick={commentSelected}
           >

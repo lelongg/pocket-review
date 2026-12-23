@@ -617,10 +617,12 @@
 
 .sel-comment {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: calc(80px + var(--safe-bottom));
   z-index: 40;
-  transform: translateX(-50%);
+  width: fit-content;
+  margin-inline: auto;
   border-radius: 999px;
   box-shadow: var(--shadow);
   white-space: nowrap;

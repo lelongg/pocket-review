@@ -37,6 +37,10 @@ Every inbox tab is a view: a name plus filters, grouping and sort. The four defa
 
 On a phone held sideways (landscape and at most 540 px tall), the layout gives the height to the code. The pull request header folds onto one line with its tabs and slides away while scrolling down, coming back on the first scroll up. In the file reader the bottom bar becomes a rail on the right edge, under the thumb: Review, hold for the old code, previous and next file, and Viewed & next at the bottom. Sheets (navigation, review, more) open as a full-height panel from the right so the code stays visible beside them, and the comment composers shrink to fit above the keyboard. Safe-area insets on the left and right keep content clear of notches.
 
+## Commenting on lines
+
+Tapping a line number opens the comment box on that line, and tapping another number extends it to a range. A long press on the code selects text as in any page, to copy or share it; while text is selected on a touch screen, a "Comment lines" button comments on the lines the selection covers.
+
 ## Offline and instant start
 
 Every GitHub response the app fetches is also written to IndexedDB, one entry per query, so screens open from that copy straight away and refresh in the background. Restoring is lazy (a query reads its own entry the first time it runs), which keeps start-up cheap even with many cached file contents. Entries are tied to a hash of the current token, expire after 14 days and are evicted least-recently-used first once they exceed a budget of 30 % of the storage quota (capped at 200 MB); everything is wiped on sign-out. The app asks the browser for persistent storage so iOS and Android do not evict it under pressure.

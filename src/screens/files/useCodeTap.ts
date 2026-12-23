@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { CodeTap } from '../../nav'
 import { identifierPattern } from './syntax/languages'
 
+const LONG_PRESS_MS = 450
+
 interface Caret {
   node: Node
   offset: number
@@ -112,12 +114,14 @@ export function useCodeTap(
       const s = window.getSelection()
       return !!s && !s.isCollapsed && s.toString().length > 0
     }
-    const down = () => {
+    let downAt = 0
+    const down = (e: PointerEvent) => {
       selectedAtDown = hasSelection()
+      downAt = e.pointerType === 'touch' ? e.timeStamp : 0
     }
     const click = (e: MouseEvent) => {
       const cb = cbRef.current
-      if (!cb || e.defaultPrevented || selectedAtDown || hasSelection()) return
+      if (!cb || e.defaultPrevented || selectedAtDown || hasSelection() || (downAt && e.timeStamp - downAt > LONG_PRESS_MS)) return
       const code = (e.target as Element | null)?.closest?.<HTMLElement>('.dl-code')
       const row = code?.parentElement
       if (!code || !row) return

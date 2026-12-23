@@ -1,4 +1,5 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { PrRef, PullFile, PullRequest } from '../../api/types'
 import type { CodeTap } from '../../nav'
 import { langForPath } from '../../nav/engine/paths'
@@ -23,12 +24,12 @@ import { useHighlightedLines } from './syntax/client'
 import { syntaxFor } from './syntax/languages'
 import { ThreadCard } from './ThreadCard'
 import { useCodeTap } from './useCodeTap'
+import { useSelectedLines } from './useSelectedLines'
 import { useSplitPref } from './prefs'
 import './DiffView.css'
 import './syntax/syntax.css'
 
 const CHUNK = 800
-const LONG_PRESS_MS = 450
 const EXPAND_STEP = 20
 const MAX_FOLD_CHARS = 2_000_000
 
@@ -447,7 +448,6 @@ export function DiffView({
     return () => ro.disconnect()
   }, [])
 
-  useLongPress(rootRef, onTap)
   useCodeTap(rootRef, file.filename, onCodeTap)
 
   const expand = useCallback((gap: Gap, dir: 'up' | 'down' | 'all') => {
@@ -503,6 +503,22 @@ export function DiffView({
       onFocusDone?.()
     }
   }, [focus, focusSettled, onFocusDone, exp, limit])
+
+  const [selected, clearSelected] = useSelectedLines(rootRef)
+  const commentable = useMemo(() => {
+    if (!selected || commentSide === 'none') return null
+    const hunk = parsed.lines[selected.from]?.hunk
+    const lines = parsed.lines
+      .slice(selected.from, selected.to + 1)
+      .filter((l) => l.hunk === hunk && !(commentSide === 'right' && l.kind === 'del'))
+    return lines.length ? { first: lines[0], last: lines[lines.length - 1] } : null
+  }, [selected, parsed, commentSide])
+  const commentSelected = () => {
+    if (!commentable) return
+    setSel({ anchor: commentable.first.index, focus: commentable.last.index })
+    resetPost()
+    clearSelected()
+  }
 
   const lo = sel ? Math.min(sel.anchor, sel.focus) : -1
   const hi = sel ? Math.max(sel.anchor, sel.focus) : -1
@@ -861,6 +877,22 @@ export function DiffView({
           )}
         </div>
       )}
+      {commentable &&
+        createPortal(
+          <button
+            type="button"
+            className="btn btn-primary sel-comment"
+            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={commentSelected}
+          >
+            <ChatIcon size={18} />
+            {commentable.first === commentable.last
+              ? `Comment line ${lineNumber(commentable.first)}`
+              : `Comment lines ${lineNumber(commentable.first)}–${lineNumber(commentable.last)}`}
+          </button>,
+          document.body,
+        )}
     </div>
   )
 }
@@ -871,60 +903,4 @@ function describePostError(err: Error): string {
     return `That line is no longer part of the diff (the pull request may have been updated). Reload and try again. (${m})`
   }
   return `Couldn't post comment: ${m}`
-}
-
-function useLongPress(ref: RefObject<HTMLDivElement | null>, onPress: (i: number) => void) {
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    let timer = 0
-    let sx = 0
-    let sy = 0
-    let fired = false
-    const cancel = () => {
-      window.clearTimeout(timer)
-      timer = 0
-    }
-    const start = (e: TouchEvent) => {
-      fired = false
-      if (e.touches.length !== 1) return cancel()
-      const row = (e.target as HTMLElement).closest<HTMLElement>('.dl-code')?.parentElement
-      if (!row?.dataset.i) return
-      const i = Number(row.dataset.i)
-      sx = e.touches[0].clientX
-      sy = e.touches[0].clientY
-      timer = window.setTimeout(() => {
-        fired = true
-        timer = 0
-        navigator.vibrate?.(8)
-        window.getSelection()?.removeAllRanges()
-        onPress(i)
-      }, LONG_PRESS_MS)
-    }
-    const move = (e: TouchEvent) => {
-      if (!timer) return
-      const t = e.touches[0]
-      if (Math.abs(t.clientX - sx) > 8 || Math.abs(t.clientY - sy) > 8) cancel()
-    }
-    const end = (e: TouchEvent) => {
-      cancel()
-      if (fired && e.cancelable) e.preventDefault()
-    }
-    const menu = (e: Event) => {
-      if (fired) e.preventDefault()
-    }
-    el.addEventListener('touchstart', start, { passive: true })
-    el.addEventListener('touchmove', move, { passive: true })
-    el.addEventListener('touchend', end)
-    el.addEventListener('touchcancel', cancel)
-    el.addEventListener('contextmenu', menu)
-    return () => {
-      cancel()
-      el.removeEventListener('touchstart', start)
-      el.removeEventListener('touchmove', move)
-      el.removeEventListener('touchend', end)
-      el.removeEventListener('touchcancel', cancel)
-      el.removeEventListener('contextmenu', menu)
-    }
-  }, [ref, onPress])
 }

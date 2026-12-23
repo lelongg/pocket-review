@@ -27,7 +27,7 @@ A link to the Files tab can carry a list of files to mark as viewed, so a script
 https://pocket-review.lelong-gerald.workers.dev/#/owner/repo/pull/123/files?head=<sha>&mark=README.md&mark=src/lib.rs
 ```
 
-The app lists the files and only marks them once confirmed. Paths that are not in the pull request are ignored, and `head` (optional, full or short) shows a warning when the pull request has moved to another commit since the list was made. The list stays in the URL fragment, so it is never sent to the app's host.
+The app lists the files and only marks them once confirmed. Paths that are not in the pull request are ignored, and `head` (optional, full or short) shows a warning when the pull request has moved to another commit since the list was made. The list stays in the URL fragment, so it is never sent to the app's host. The list is checked against the latest files on GitHub, or against the saved copy when there is no network.
 
 ## Inbox
 

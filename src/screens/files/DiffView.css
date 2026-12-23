@@ -614,3 +614,24 @@
 .diff-whole .dl-hunkhdr:not(.dl-hunkhdr-exp) {
   display: none;
 }
+
+.sel-comment {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(80px + var(--safe-bottom));
+  z-index: 40;
+  width: fit-content;
+  margin-inline: auto;
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .sel-comment {
+    bottom: calc(12px + var(--safe-bottom));
+  }
+}

@@ -438,3 +438,55 @@
 .files-tab:has(.files-split .reader.has-inline-actions) {
   padding-bottom: 0;
 }
+
+.files-tree {
+  --files-top: calc(48px + var(--safe-top, 0px));
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: calc(76px + var(--safe-bottom));
+  background: var(--bg);
+}
+
+.files-tree-back {
+  position: sticky;
+  top: 0;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: var(--files-top);
+  padding: var(--safe-top, 0px) 14px 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.files-tree-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.files-tree .flist-row.is-active {
+  scroll-margin: 190px 0 100px;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .files-tree {
+    padding-right: 72px;
+    padding-bottom: 16px;
+  }
+
+  .files-tree .files-bottombar {
+    --rail-w: 72px;
+  }
+}

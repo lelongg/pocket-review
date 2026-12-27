@@ -244,18 +244,25 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
     [mutateViewed],
   )
 
+  const checkFromReader = (path: string, v: boolean) => {
+    setViewed(path, v)
+    if (!v) return
+    if (!wide) openTree()
+    else if (!sideOpen) toggleSide()
+  }
+
+  const nextUnviewedAfter = (i: number) => {
+    const order = [...files.slice(i + 1), ...files.slice(0, i)]
+    const next = order.find((f) => viewed?.[f.filename] !== 'VIEWED')
+    return next ? files.indexOf(next) : -1
+  }
+
   const viewedNext = () => {
     const file = files[index]
     if (!file) return
-    if (viewed?.[file.filename] === 'VIEWED') {
-      if (index < files.length - 1) go(index + 1, 'next')
-      else toList()
-      return
-    }
-    setViewed(file.filename, true)
-    const order = [...files.slice(index + 1), ...files.slice(0, index)]
-    const next = order.find((f) => viewed?.[f.filename] !== 'VIEWED')
-    if (next) go(files.indexOf(next), 'next')
+    if (viewed?.[file.filename] !== 'VIEWED') setViewed(file.filename, true)
+    const next = nextUnviewedAfter(index)
+    if (next >= 0) go(next, next < index ? 'prev' : 'next')
     else toList()
   }
 
@@ -341,7 +348,7 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
                 {nextUnviewed >= 0 ? 'Pick a file to start' : 'All files viewed'}
               </div>
               <div className="muted">
-                {files.length - files.filter((f) => viewed?.[f.filename] !== 'VIEWED').length} / {files.length} files viewed
+                {files.filter((f) => viewed?.[f.filename] !== 'VIEWED').length} / {files.length} files left
               </div>
               <div className="files-done-actions">
                 <button className="btn" onClick={() => go(nextUnviewed >= 0 ? nextUnviewed : 0, null)}>
@@ -379,9 +386,10 @@ export function FilesTab({ prRef, pr }: { prRef: PrRef; pr: PullRequest }) {
         index={index}
         direction={direction}
         viewed={viewed?.[files[index].filename]}
-        onSetViewed={setViewed}
+        onSetViewed={checkFromReader}
         onGo={(i) => go(i, i < index ? 'prev' : 'next')}
         onViewedNext={viewedNext}
+        hasNextUnviewed={index >= 0 && nextUnviewedAfter(index) >= 0}
         onList={wide ? toggleSide : openTree}
         inlineActions={wide}
         listLabel={wide ? (sideOpen ? 'Hide file tree' : 'Show file tree') : undefined}

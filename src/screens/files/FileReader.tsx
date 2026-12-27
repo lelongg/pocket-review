@@ -24,6 +24,7 @@ export function FileReader({
   onSetViewed,
   onGo,
   onViewedNext,
+  hasNextUnviewed,
   onList,
   listLabel,
   inlineActions,
@@ -46,6 +47,7 @@ export function FileReader({
   onSetViewed: (path: string, viewed: boolean) => void
   onGo: (index: number) => void
   onViewedNext: () => void
+  hasNextUnviewed: boolean
   onList: () => void
   listLabel?: string
   inlineActions?: boolean
@@ -89,7 +91,7 @@ export function FileReader({
     onHint: setHint,
   })
 
-  const viewedLabel = isViewed ? (hasNext ? 'Next file' : 'All files') : hasNext ? 'Viewed & next' : 'Mark viewed'
+  const viewedLabel = isViewed ? (hasNextUnviewed ? 'Next unviewed' : 'All files') : hasNextUnviewed ? 'Viewed & next' : 'Mark viewed'
   const hintFile = hint === 'prev' ? files[index - 1] : hint === 'next' ? files[index + 1] : null
 
   const actions = (
@@ -105,7 +107,7 @@ export function FileReader({
           {isViewed ? <ArrowRight size={22} /> : <CheckIcon size={20} />}
         </span>
         <span className="bar-text">{viewedLabel}</span>
-        <span className="rail-text" aria-hidden="true">{isViewed ? (hasNext ? 'Next' : 'Files') : 'Viewed'}</span>
+        <span className="rail-text" aria-hidden="true">{isViewed ? (hasNextUnviewed ? 'Next' : 'Files') : 'Viewed'}</span>
       </button>
       <ReviewButton count={pendingCount} onClick={onOpenReview} compact />
       {flip && file.patch && file.status !== 'added' && file.status !== 'removed' && <HoldOldButton />}

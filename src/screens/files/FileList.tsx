@@ -165,7 +165,7 @@ export function FileList({
             <Icon name={open ? 'chevronDown' : 'chevronRight'} size={14} />
             <span className="flist-dir-name">{d.name}</span>
             <span className="flist-dir-count">
-              {seen}/{total}
+              {total - seen}/{total}
             </span>
           </button>
           <ViewedCheckbox
@@ -218,7 +218,7 @@ export function FileList({
         </label>
         <div className="flist-progress">
           <span>
-            <strong>{viewedCount}</strong> / {files.length} viewed
+            <strong>{files.length - viewedCount}</strong> / {files.length} left
           </span>
           <button type="button" className={`flist-hide${hideViewed ? ' is-on' : ''}`} aria-pressed={hideViewed} onClick={toggleHide}>
             <Icon name="eye" size={15} />

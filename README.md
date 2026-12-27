@@ -59,6 +59,8 @@ Ticks made offline are grouped per pull request, and only the last change to a f
 
 The Files tab has a scope picker above the file list. "Since your last review" finds the commit your latest submitted review was made on and shows only the files and hunks that changed between it and the head. When the branch still contains that commit, the diff comes from GitHub's compare API, limited to the files the pull request touches so that merges from the base branch stay out of the way. When the branch was force-pushed or rebased, the reviewed commit is no longer an ancestor of the head, so the app compares each file of the pull request between the two trees itself and builds the hunks in the browser. The same picker selects a single commit or a range of commits. Comments can still be written on new lines while the range ends at the head; ranges that end on an older commit are read-only, because GitHub anchors review comments to the pull request diff.
 
+The file tree counts the files still to review, overall and per folder. Viewed & next, and Next unviewed on a file already ticked, skip ticked files and wrap around to the first one left. Ticking the box at the top of the reader on a phone opens the file tree over the file, so the next file can be picked from it; on a wide screen it shows the sidebar if it was hidden.
+
 ## Deploying on Cloudflare
 
 The repository deploys either as a Worker with static assets (`wrangler.jsonc`, `worker/index.ts`) or as a Pages project (`functions/api/oauth.ts`). Both serve `dist` and the same `/api/oauth` endpoint.
